@@ -132,4 +132,13 @@ class CoverageTest {
         val s = cov(d, listOf(a), listOf(other))
         assertEquals("sf-a", s.shared.single().image)
     }
+
+    @Test fun aPartlyOwnedMissingRowTakesTheOwnedCardsPrinting() {
+        val mm2 = card("Inkmoth Nexus").copy(scryfallId = "sf-mm2")
+        val bare = card("Opt")
+        val d = deck("d1", "D", DeckLine("Inkmoth Nexus", 4, imageId = "img-line"), DeckLine("Opt", 3, imageId = "img-opt"))
+        val c = cov(d, listOf(mm2, bare))
+        assertEquals("sf-mm2", c.missing.first { it.name == "Inkmoth Nexus" }.image)
+        assertEquals("img-opt", c.missing.first { it.name == "Opt" }.image)
+    }
 }

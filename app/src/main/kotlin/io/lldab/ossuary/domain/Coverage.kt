@@ -80,7 +80,7 @@ fun coverage(deck: Deck, decks: List<Deck>, cards: List<Card>, locationName: (St
         val all = w.quantity + also.sumOf { it.second }
         want += w.quantity
         have += minOf(w.quantity, o)
-        if (o < w.quantity) missing += MissingRow(w.name, w.quantity, o, w.price, w.image)
+        if (o < w.quantity) missing += MissingRow(w.name, w.quantity, o, w.price, image)
         if (o == 0) continue
         val placesOf = places(mine, deck.location, locationName)
         if (also.isNotEmpty() && o < all) {
