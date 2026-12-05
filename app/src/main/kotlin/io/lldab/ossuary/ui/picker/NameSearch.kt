@@ -6,12 +6,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import io.lldab.ossuary.ui.tappable
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import io.lldab.ossuary.ui.theme.Violet
 
 /** Card names for a typed query: names starting with it first, then names containing it. */
@@ -32,11 +36,22 @@ fun NameSearchField(names: List<String>, onPick: (String) -> Unit, modifier: Mod
             placeholder = { Text(if (emphasised) "Can't read it? Search by name" else "Search by name") },
             textStyle = MaterialTheme.typography.bodyMedium.copy(color = if (emphasised) Violet else MaterialTheme.colorScheme.onSurface),
         )
-        // The Scan screen recomposes on every camera frame: filtering 30k names each time
-        // starved the main thread and dropped keystrokes. Recompute only when the query changes.
-        val hits = remember(names, query) { searchNames(names, query, 8) }
+        // Filtering 30k names on the main thread for every keystroke, while the camera
+        // analysis kept the other cores busy, dropped and misplaced typed letters on the
+        // phone: filter off the main thread, once typing pauses.
+        var hits by remember { mutableStateOf(emptyList<String>()) }
+        LaunchedEffect(names, query) {
+            if (query.isBlank()) {
+                hits = emptyList()
+            } else {
+                delay(SEARCH_PAUSE_MS)
+                hits = withContext(Dispatchers.Default) { searchNames(names, query, 8) }
+            }
+        }
         for (name in hits) {
             Text(name, Modifier.tappable { query = ""; onPick(name) })
         }
     }
 }
+
+private const val SEARCH_PAUSE_MS = 150L
