@@ -6,7 +6,9 @@ import io.lldab.ossuary.domain.CardDraft
 import io.lldab.ossuary.domain.Command
 import io.lldab.ossuary.domain.CommandResult
 import io.lldab.ossuary.domain.Condition
+import io.lldab.ossuary.domain.CompletedTrade
 import io.lldab.ossuary.domain.Finish
+import io.lldab.ossuary.domain.GetEntry
 import io.lldab.ossuary.domain.Location
 import io.lldab.ossuary.domain.NewCard
 import io.lldab.ossuary.domain.OssuaryJson
@@ -14,7 +16,9 @@ import io.lldab.ossuary.domain.Printing
 import io.lldab.ossuary.domain.Rates
 import io.lldab.ossuary.domain.Snapshot
 import io.lldab.ossuary.domain.Status
+import io.lldab.ossuary.domain.TradeDraft
 import io.lldab.ossuary.domain.cardUuid
+import io.lldab.ossuary.domain.label
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,10 +50,20 @@ data class CollectionState(
     val waiting: Int = 0,
     val refusals: List<Refusal> = emptyList(),
     val hearth: HearthStatus = HearthStatus.UNKNOWN,
+    /** Trades on this phone, newest first: open ones, and sent ones until hearth's snapshot has them. */
+    val drafts: List<TradeDraft> = emptyList(),
+    /** Completed Trades: hearth's, and sent ones shown from the outbox. Newest first. */
+    val trades: List<CompletedTrade> = emptyList(),
+    /** The open Trade whose Get side Scan adds to; null: Scan adds to the Collection. */
+    val scanTrade: String? = null,
 ) {
     val owned: List<Card> get() = cards.filter { it.goneAt == null }
     fun card(uuid: String): Card? = cards.find { it.uuid == uuid }
     fun locationName(uuid: String?): String? = locations.find { it.uuid == uuid }?.name
+    fun draft(uuid: String): TradeDraft? = drafts.find { it.uuid == uuid }
+    fun trade(uuid: String): CompletedTrade? = trades.find { it.uuid == uuid }
+    /** The Trade on this phone whose Give side holds [card] ("in trade"), or null. */
+    fun tradeGiving(card: String): TradeDraft? = drafts.find { card in it.give }
 }
 
 /** For a scanned Card name: the Suggested printing when hearth's agrees with the name, else the default Printing. Both null offline. */
@@ -79,10 +93,15 @@ class CardCollection(
     private val status = MutableStateFlow(HearthStatus.UNKNOWN)
 
     val state: Flow<CollectionState> = combine(
-        dao.snapshot(), dao.outbox(), dao.refusals(), dao.watch(DEFAULT_LOCATION), status,
-    ) { snapJson, outbox, refusals, chosen, hearthStatus ->
+        combine(dao.snapshot(), dao.outbox(), ::Pair),
+        dao.refusals(),
+        dao.watch(DEFAULT_LOCATION),
+        status,
+        combine(dao.tradeDrafts(), dao.watch(SCAN_TRADE), ::Pair),
+    ) { (snapJson, outbox), refusals, chosen, hearthStatus, (draftRows, scanTrade) ->
         val snapshot = snapJson?.let { OssuaryJson.decodeFromString(Snapshot.serializer(), it) } ?: Snapshot()
         val view = overlay(snapshot, outbox.map { it.pending() })
+        val drafts = draftRows.map { it.draft() }.sortedByDescending { it.createdAt }
         CollectionState(
             cards = view.cards,
             locations = view.locations,
@@ -92,6 +111,9 @@ class CardCollection(
             waiting = outbox.count { !it.sent },
             refusals = refusals.map { Refusal(it.id, it.card, it.summary, it.reason, it.at) },
             hearth = hearthStatus,
+            drafts = drafts,
+            trades = view.trades,
+            scanTrade = scanTrade?.takeIf { s -> drafts.any { it.uuid == s && it.open } },
         )
     }
 
@@ -145,6 +167,81 @@ class CardCollection(
         enqueue(listOf(Command.AddLocation(newId(), Location(uuid, clean))), null, "New Location $clean")
         return uuid
     }
+
+    /** A new, empty open Trade; returns its uuid. Nothing is sent until it completes. */
+    suspend fun newTrade(): String {
+        val d = TradeDraft(uuid = newId(), createdAt = clock())
+        dao.putTradeDraft(TradeDraftRow.of(d))
+        return d.uuid
+    }
+
+    /** Change an open Trade (name, note, cash, removing a Card); a sent or unknown Trade is left as it is. */
+    suspend fun editTrade(uuid: String, change: (TradeDraft) -> TradeDraft) {
+        db.withTransaction {
+            val d = dao.tradeDraft(uuid)?.draft()?.takeIf { it.open }
+            if (d != null) dao.putTradeDraft(TradeDraftRow.of(change(d)))
+        }
+    }
+
+    /** Put an owned Card on [trade]'s Give side. False when it is Gone, unknown, or on another Trade's Give side. */
+    suspend fun give(trade: String, card: String): Boolean {
+        val c = current().card(card)
+        if (c == null || c.goneAt != null) return false
+        return db.withTransaction {
+            val drafts = dao.allTradeDrafts().map { it.draft() }
+            val d = drafts.find { it.uuid == trade }?.takeIf { it.open }
+            if (d == null || card in TradeDraft.givenElsewhere(drafts, except = trade)) {
+                false
+            } else {
+                dao.putTradeDraft(TradeDraftRow.of(d.withGive(card)))
+                true
+            }
+        }
+    }
+
+    /** [quantity] Cards like [draft] onto [trade]'s Get side; Confirmed only as the Scan sheet allowed (D7). */
+    suspend fun addGet(trade: String, draft: CardDraft, quantity: Int) {
+        require(quantity >= 1) { "quantity must be at least 1" }
+        editTrade(trade) { it.withGet(GetEntry(newId(), draft, quantity)) }
+    }
+
+    /** Delete an open Trade; no Card changes. */
+    suspend fun deleteTrade(uuid: String) {
+        db.withTransaction {
+            if (dao.tradeDraft(uuid)?.draft()?.open == true) dao.deleteTradeDrafts(listOf(uuid))
+        }
+    }
+
+    /**
+     * Send an open Trade to hearth as one command; its Get side goes to the default Location. It shows as
+     * completed at once (overlay) and opens again with hearth's reason if hearth refuses it. False when the
+     * Trade is empty, already sent, unknown, or there is no Location yet.
+     */
+    suspend fun complete(trade: String): Boolean {
+        val location = current().defaultLocation ?: return false
+        val sent = db.withTransaction {
+            val d = dao.tradeDraft(trade)?.draft()?.takeIf { it.open && !it.isEmpty }
+            if (d == null) {
+                false
+            } else {
+                val command = d.complete(newId(), location, newId)
+                dao.enqueue(listOf(OutboxRow.of(command, null, "Complete ${d.label}", clock(), d.hints(command))))
+                dao.putTradeDraft(TradeDraftRow.of(d.copy(sentAs = command.id, refusal = null)))
+                true
+            }
+        }
+        if (sent) onChange()
+        return sent
+    }
+
+    /** Undo a completed Trade (hearth accepts it only on the day it completed). */
+    suspend fun undoTrade(trade: String) {
+        val label = current().trade(trade)?.label ?: "a Trade"
+        enqueue(listOf(Command.UndoTrade(newId(), trade)), null, "Undo $label")
+    }
+
+    /** Send scans to [uuid]'s Get side, or (null) to the Collection. */
+    suspend fun setScanTrade(uuid: String?) = dao.put(KvRow(SCAN_TRADE, uuid ?: ""))
 
     suspend fun setDefaultLocation(uuid: String) = dao.put(KvRow(DEFAULT_LOCATION, uuid))
 
@@ -211,6 +308,10 @@ class CardCollection(
                 if (stop) break
             }
             db.withTransaction {
+                for (r in refused) {
+                    val trade = (head.first { it.id == r.id }.command() as? Command.CompleteTrade)?.trade?.uuid ?: continue
+                    dao.tradeDraft(trade)?.draft()?.let { dao.putTradeDraft(TradeDraftRow.of(it.copy(sentAs = null, refusal = r.reason))) }
+                }
                 refused.forEach { dao.refuse(it) }
                 if (refused.isNotEmpty()) dao.delete(refused.map { it.id })
                 if (accepted.isNotEmpty()) dao.markSent(accepted)
@@ -236,6 +337,7 @@ class CardCollection(
         db.withTransaction {
             dao.putSnapshot(SnapshotRow(json = OssuaryJson.encodeToString(Snapshot.serializer(), snapshot)))
             dao.deleteSent()
+            dao.deleteTradeDrafts(snapshot.trades.map { it.uuid })
         }
     }
 
@@ -272,5 +374,6 @@ class CardCollection(
         const val HINT_WAIT_MS = 2_000L
         const val DEFAULT_LOCATION = "default_location"
         const val CATALOG_VERSION = "catalog_version"
+        const val SCAN_TRADE = "scan_trade"
     }
 }
