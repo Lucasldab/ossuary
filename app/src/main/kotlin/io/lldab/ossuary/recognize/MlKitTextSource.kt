@@ -13,7 +13,9 @@ import kotlin.coroutines.resumeWithException
 
 /**
  * ML Kit's bundled (offline) Latin text recogniser as a TextSource of CameraX frames.
- * Coordinates are in the upright image. The caller closes each ImageProxy.
+ * Coordinates are in the upright image. The caller closes each ImageProxy only after
+ * lines() returns, so callers must not cancel lines() while they still hold the frame:
+ * the ML Kit Task reads the frame's pixels until it completes.
  */
 class MlKitTextSource : TextSource<ImageProxy>, AutoCloseable {
     private val client = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
@@ -26,6 +28,7 @@ class MlKitTextSource : TextSource<ImageProxy>, AutoCloseable {
             client.process(input)
                 .addOnSuccessListener { cont.resume(it) }
                 .addOnFailureListener { cont.resumeWithException(it) }
+                .addOnCanceledListener { cont.cancel() }
         }
         return text.textBlocks.flatMap { it.lines }.mapNotNull { line ->
             line.boundingBox?.let { TextLine(line.text, it.top.toFloat(), it.bottom.toFloat()) }

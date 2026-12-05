@@ -56,7 +56,6 @@ class Recognizer<F>(private val source: TextSource<F>, private val catalog: Name
 
     private fun read(lines: List<TextLine>): Read {
         if (lines.isEmpty()) return Read(null, null)
-        if (lines.any { isTokenLine(it.text) }) return Read(TOKEN, null)
         // The title is near the top: the best match among the topmost lines, the
         // topmost winning a tie.
         val title = lines.filter { l -> l.text.count { it.isLetter() } >= 3 }
@@ -65,6 +64,8 @@ class Recognizer<F>(private val source: TextSource<F>, private val catalog: Name
             .map { catalog.match(it.text) }
             .filter { it.name != null }
             .maxByOrNull { it.ratio }
+        // A catalog title always wins; a token or emblem is only seen when no title matched.
+        if (title?.name == null && lines.any { isTokenLine(it.text) }) return Read(TOKEN, null)
         val top = lines.minOf { it.top }
         val bottom = lines.maxOf { it.bottom }
         val cut = top + CORNER_FROM * (bottom - top)
@@ -72,15 +73,17 @@ class Recognizer<F>(private val source: TextSource<F>, private val catalog: Name
         return Read(title?.name, corner)
     }
 
+    /** A token's type line ("Token Creature — Zombie", "Token Artifact — Treasure") or an emblem line. */
     private fun isTokenLine(text: String): Boolean {
         val t = text.trim().lowercase()
-        return t.startsWith("token ") || t == "emblem"
+        return TOKEN_TYPE.containsMatchIn(t) || t == "emblem" || t.startsWith("emblem ")
     }
 
     companion object {
         const val AGREE = 3
         const val FORGET_AFTER = 5
         private const val TITLE_LINES = 5
+        private val TOKEN_TYPE = Regex("^token (creature|artifact|enchantment|land)\\b")
         private const val CORNER_FROM = 0.75f
         private const val TOKEN = "\u0000token"
     }

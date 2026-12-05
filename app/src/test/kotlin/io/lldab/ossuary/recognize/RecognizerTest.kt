@@ -93,4 +93,42 @@ class RecognizerTest {
         assertEquals(listOf(null, null, null), r.feedAll(emptyList(), emptyList(), emptyList()))
         assertNull(r.inView)
     }
+
+    // Token rule narrowed: a catalog title always wins; a token line only counts when no title matched.
+    @Test fun aRealCardWithATokenRulesLineIsStillACard() = runTest {
+        val r = recognizer()
+        val f = listOf(
+            TextLine("Dross Harvester", 10f, 40f),
+            TextLine("Creature — Zombie", 300f, 330f),
+            TextLine("token with flying", 400f, 430f),
+        )
+        assertEquals(
+            listOf(null, null, Recognition.Card("Dross Harvester", null, null, null)),
+            r.feedAll(f, f, f),
+        )
+    }
+
+    @Test fun aTokenTypeLineWithoutACatalogTitleIsAToken() = runTest {
+        val r = recognizer()
+        val t = listOf(TextLine("Zombie", 10f, 40f), TextLine("Token Creature — Zombie", 300f, 330f))
+        assertEquals(listOf(null, null, Recognition.Token), r.feedAll(t, t, t))
+        assertNull(r.inView)
+    }
+
+    @Test fun anEmblemWithoutACatalogTitleIsAToken() = runTest {
+        val r = recognizer()
+        val e = listOf(TextLine("Emblem — Elspeth", 10f, 40f))
+        assertEquals(listOf(null, null, Recognition.Token), r.feedAll(e, e, e))
+        assertNull(r.inView)
+    }
+
+    @Test fun aNonCatalogTitleWithOnlyATokenRulesLineIsNotAToken() = runTest {
+        val r = recognizer()
+        val f = listOf(
+            TextLine("Thoss Harvester", 10f, 40f),
+            TextLine("token with flying", 400f, 430f),
+        )
+        assertEquals(listOf(null, null, null), r.feedAll(f, f, f))
+        assertNull(r.inView)
+    }
 }
