@@ -59,6 +59,18 @@ class TradesTest {
 
     private fun optDraft(status: Status = Status.CONFIRMED) = CardDraft("Opt", opt, status, Finish.NONFOIL, Condition.NM, "en", "")
 
+    @Test fun confirmAllQueuesEveryCardInOneChange() = runTest {
+        owned()
+        val before = changes
+        collection.confirmAll(listOf("c1", "c2"), opt)
+        val s = state()
+        assertEquals(2, s.waiting)
+        assertEquals(before + 1, changes)   // one sync schedule
+        assertEquals(listOf("xln", "xln"), listOf("c1", "c2").map { s.card(it)!!.set })
+        collection.sync()
+        assertEquals("65", hearth.cards.getValue("c2").number)
+    }
+
     @Test fun aNewTradeIsAnEmptyOpenDraft() = runTest {
         val t = collection.newTrade()
         val d = state().draft(t)!!

@@ -2,6 +2,10 @@ package io.lldab.ossuary.ui.trades
 
 import io.lldab.ossuary.data.CollectionState
 import io.lldab.ossuary.domain.Card
+import io.lldab.ossuary.domain.CardDraft
+import io.lldab.ossuary.domain.Condition
+import io.lldab.ossuary.domain.GetEntry
+import io.lldab.ossuary.domain.Printing
 import io.lldab.ossuary.domain.CompletedTrade
 import io.lldab.ossuary.domain.Finish
 import io.lldab.ossuary.domain.Rates
@@ -15,6 +19,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TradeRowsTest {
+    private val xln = Printing("s9", "Opt", "xln", "Ixalan", "65")
     private val rates = Rates("2026-12-04", 1.0801, 11.236)
     private fun card(uuid: String, name: String, eur: Double?, gone: Boolean = false) = Card(uuid = uuid, status = Status.CONFIRMED,
         name = name, set = "mh3", number = "250", location = "loc-1", priceEur = eur, scannedAt = "2026-12-05T12:00:00",
@@ -26,6 +31,13 @@ class TradeRowsTest {
     /** t3 as the overlay shows it once sent: completed, waiting for hearth. */
     private val sentShown = CompletedTrade("t3", completedAt = "2026-12-06T11:00:00", pending = true, cards = listOf(TradeCard("c2", Side.GIVE, 0.20)))
     private val state = CollectionState(cards = cards, rates = rates, drafts = listOf(sent, open), trades = listOf(sentShown, done))
+
+    @Test fun getLineTextShowsFinishAndCondition() {
+        val plain = GetEntry("g1", CardDraft("Opt", xln, Status.CONFIRMED, Finish.NONFOIL, Condition.NM, "en", ""), 3)
+        assertEquals("3× Opt · XLN #65 · NM", getLineText(plain))
+        val foil = GetEntry("g2", CardDraft("Opt", xln, Status.UNCONFIRMED, Finish.FOIL, Condition.LP, "ja", ""), 1)
+        assertEquals("1× Opt · XLN #65 · foil · LP · JA · Unconfirmed", getLineText(foil))
+    }
 
     @Test fun openTradesFirstThenCompletedOnes() {
         val rows = tradeRows(state)

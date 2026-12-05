@@ -132,6 +132,13 @@ class CardCollection(
         enqueue(listOf(Command.Confirm(newId(), card, printing.scryfallId)), printing,
             "Confirm ${nameOf(card)} as ${printing.set.uppercase()} #${printing.number}")
 
+    /** Confirm every Card in [cards] as [printing] in one change: one outbox write, one sync, one summary line. */
+    suspend fun confirmAll(cards: List<String>, printing: Printing) {
+        if (cards.isEmpty()) return
+        enqueue(cards.map { Command.Confirm(newId(), it, printing.scryfallId) }, printing,
+            "Confirm ${cards.size} ${nameOf(cards.first())} as ${printing.set.uppercase()} #${printing.number}")
+    }
+
     /**
      * The new Finish's Price needs the Printing: asked of hearth after the change is in the
      * outbox (a caller that goes away meanwhile loses only the price), or none until the next snapshot.

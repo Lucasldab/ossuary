@@ -4,8 +4,10 @@ import io.lldab.ossuary.data.CollectionState
 import io.lldab.ossuary.domain.Card
 import io.lldab.ossuary.domain.CompletedTrade
 import io.lldab.ossuary.domain.Finish
+import io.lldab.ossuary.domain.GetEntry
 import io.lldab.ossuary.domain.Money
 import io.lldab.ossuary.domain.Side
+import io.lldab.ossuary.domain.Status
 import io.lldab.ossuary.domain.TradeDraft
 import io.lldab.ossuary.domain.label
 import io.lldab.ossuary.domain.totals
@@ -79,6 +81,16 @@ fun cardLine(c: Card): String = listOfNotNull(
     c.finish.takeIf { it != Finish.NONFOIL }?.label,
     c.condition.name,
     c.lang.uppercase().takeIf { c.lang != "en" },
+).joinToString(" · ")
+
+/** The line's text as the Get side shows it, like [cardLine] for the Give side. */
+fun getLineText(e: GetEntry): String = listOfNotNull(
+    "${e.quantity}× ${e.draft.printing?.name ?: e.draft.name}",
+    e.draft.printing?.let { "${it.set.uppercase()} #${it.number}" },
+    e.draft.finish.takeIf { it != Finish.NONFOIL }?.label,
+    e.draft.condition.name,
+    e.draft.lang.uppercase().takeIf { e.draft.lang != "en" },
+    "Unconfirmed".takeIf { e.draft.status != Status.CONFIRMED },
 ).joinToString(" · ")
 
 /** "Trade binder" or "Trade binder, Deck box": the Locations of [cards], in the order they first appear. */

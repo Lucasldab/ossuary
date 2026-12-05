@@ -112,7 +112,8 @@ fun CardDetail(container: AppContainer, card: Card) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(if (a == Ask.GONE) "The Card left the Collection (traded, sold, given away). It stays in history."
                     else "Delete this Card as if it never was: for a wrong scan or a duplicate.")
-                    if (giving != null) Text("This Card is on the Give side of ${giving.label}: completing that Trade will be refused.")
+                    val openGiving = state.drafts.find { it.open && c.uuid in it.give }
+                    if (openGiving != null) Text("This Card is on the Give side of ${openGiving.label}: completing that Trade will be refused.")
                 }
             },
             confirmButton = {

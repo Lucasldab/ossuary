@@ -164,8 +164,9 @@ private fun OpenView(container: AppContainer, state: CollectionState, d: TradeDr
 
     sheet?.let { s ->
         if (s.startsWith("give:")) {
-            giveRows(d, state).find { it.key == s.removePrefix("give:") }?.let { GiveSheet(container, d, it) { sheet = null } } ?: run { sheet = null }
-        } else d.get.find { it.id == s.removePrefix("get:") }?.let { GetSheet(container, d, it) { sheet = null } } ?: run { sheet = null }
+            GiveSheet(container, d, s.removePrefix("give:"),
+                onChangePrinting = { ids, p -> scope.launch { container.collection.confirmAll(ids, p) } }) { sheet = null }
+        } else GetSheet(container, d, s.removePrefix("get:")) { sheet = null }
     }
 
     if (picking) GivePicker(state, d.uuid, onPick = { c -> picking = false; scope.launch { container.collection.give(d.uuid, c) } }, onDismiss = { picking = false })
