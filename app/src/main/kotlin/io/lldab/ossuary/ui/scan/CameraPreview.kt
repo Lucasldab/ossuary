@@ -3,6 +3,9 @@ package io.lldab.ossuary.ui.scan
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.runtime.Composable
@@ -13,6 +16,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import android.util.Size
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -27,7 +31,18 @@ fun CameraPreview(analyzer: ImageAnalysis.Analyzer, modifier: Modifier = Modifie
     val executor = remember { Executors.newSingleThreadExecutor() }
     val providerFuture = remember { ProcessCameraProvider.getInstance(context) }
     val analysis = remember {
-        ImageAnalysis.Builder().setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
+        // CameraX's default analysis size (640x480) reads the title but not the set line;
+        // the corner needs about 1920x1440 to come through as "SPM • EN".
+        ImageAnalysis.Builder()
+            .setResolutionSelector(
+                ResolutionSelector.Builder()
+                    .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
+                    .setResolutionStrategy(
+                        ResolutionStrategy(ANALYSIS_SIZE, ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER),
+                    )
+                    .build(),
+            )
+            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
     }
     DisposableEffect(Unit) {
         onDispose {
@@ -50,3 +65,5 @@ fun CameraPreview(analyzer: ImageAnalysis.Analyzer, modifier: Modifier = Modifie
         view
     })
 }
+
+private val ANALYSIS_SIZE = Size(1920, 1440)
