@@ -107,9 +107,7 @@ fun ScanScreen(container: AppContainer) {
             try {
                 val r = recognizer.get()
                 if (r != null && !paused.get()) {
-                    val t0 = System.nanoTime()
                     val got = runBlocking { r.feed(frame) }
-                    if (io.lldab.ossuary.BuildConfig.DEBUG) android.util.Log.d("OssuaryOcr", "feed ${(System.nanoTime() - t0) / 1_000_000} ms")
                     inView.value = r.inView
                     if (r.inView != null) lastSeen.value = System.currentTimeMillis()
                     if (got != null) recognitions.tryEmit(got)
