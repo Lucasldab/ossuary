@@ -125,8 +125,8 @@ fun CollectionScreen(container: AppContainer, initialQuery: String? = null, onOp
                 LocationMenu(state.locations, location, onSelect = { location = it }, allowAll = true, onNew = { newLocation = true },
                     extras = if (anySold) listOf(Location(SOLD, "Sold")) else emptyList())
                 SortMenu(sort) { sort = it }
-                ViewMenu(view) { v -> scope.launch { container.settingsStore.setView(ListKind.COLLECTION, v) } }
                 MenuChip("Decks", onDecks)
+                ViewMenu(view) { v -> scope.launch { container.settingsStore.setView(ListKind.COLLECTION, v) } }
             }
             IconButton(onClick = onOpenSettings, Modifier.size(40.dp)) { Icon(Icons.Filled.Settings, contentDescription = "Settings") }
         }
