@@ -4,6 +4,9 @@ package io.lldab.ossuary.domain
 enum class ListView(val label: String) {
     OFF("off"), ROWS("rows"), GRID("grid");
 
+    /** What the chip and its menu say; [label] is what is stored. */
+    val shown: String get() = if (this == OFF) "list" else label
+
     companion object {
         /** Unknown or missing: [OFF]. */
         fun parse(s: String?): ListView = values().firstOrNull { it.label == s } ?: OFF

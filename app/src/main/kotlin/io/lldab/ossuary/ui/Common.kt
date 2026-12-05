@@ -370,9 +370,9 @@ fun CardRow(
 fun ViewMenu(view: ListView, onSelect: (ListView) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        MenuChip("view: ${view.label} ▾") { open = true }
+        MenuChip("${view.shown} ▾") { open = true }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            for (v in ListView.entries) DropdownMenuItem(text = { Text(v.label) }, onClick = { open = false; onSelect(v) })
+            for (v in ListView.entries) DropdownMenuItem(text = { Text(v.shown) }, onClick = { open = false; onSelect(v) })
         }
     }
 }

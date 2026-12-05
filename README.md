@@ -48,7 +48,7 @@ in `~/.config/cards/movers.toml` on the server.
 
 ## Images
 
-Collection, Decks and Trades each have a `view: off ▾` chip: `off` is the plain list, `rows` adds a
+Collection, Decks and Trades each have a `list ▾` chip: `list` is the plain list, `rows` adds a
 small card image to each row, `grid` shows three cards a row with `N× Name` and the price under each.
 Each kind of list remembers its own choice. In an open Trade's grid, a long press on a card removes it
 from that side (with Undo). Images come through the server and stay cached on the phone.

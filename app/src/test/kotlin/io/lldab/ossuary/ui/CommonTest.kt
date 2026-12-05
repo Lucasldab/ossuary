@@ -33,7 +33,9 @@ class CommonTest {
 
     @Test fun viewMenuLabels() {
         assertEquals(listOf("off", "rows", "grid"), ListView.entries.map { it.label })
-        assertEquals("view: grid ▾", "view: ${ListView.GRID.label} ▾")
+        assertEquals("grid ▾", "${ListView.GRID.shown} ▾")
+        assertEquals("list", ListView.OFF.shown)
+        assertEquals("off", ListView.OFF.label)
     }
 
     @Test fun aDisabledSelectedToggleKeepsItsTextReadable() {
