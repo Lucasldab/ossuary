@@ -1,0 +1,43 @@
+# Unit tests plus the no-sender guard (spec D2) on every push to main and every PR;
+# called by release.yml, which gates the APK on it. Needs no secrets.
+name: Unit tests
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+  workflow_call:
+  workflow_dispatch:
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # Must match release.yml. AGP 8.13 supports JDK 17/21, NOT 26.
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      # packages: '' because the default installs the withdrawn SDK `tools` package.
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: ''
+
+      - name: Run unit tests
+        run: ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
+
+      - name: No log sender in the release APK
+        run: |
+          ./gradlew :app:assembleRelease --no-daemon --stacktrace
+          scripts/test-check-no-sender "$(ls app/build/outputs/apk/release/*.apk | head -1)"
+
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: unit-test-report
+          path: app/build/reports/tests/testDebugUnitTest
+          if-no-files-found: warn

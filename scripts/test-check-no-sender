@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Self-test of check-no-sender: the given release APK passes, and the same APK with
+# a sender class added fails. Run by CI after every release build.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+apk=${1:?usage: test-check-no-sender RELEASE_APK}
+"$here/check-no-sender" "$apk"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+cp "$apk" "$tmp/bad.apk"
+printf 'dex\n035\0Lcom/google/android/datatransport/cct/CctTransportBackend;\0' > "$tmp/classes9.dex"
+(cd "$tmp" && zip -q bad.apk classes9.dex)
+if "$here/check-no-sender" "$tmp/bad.apk" > /dev/null; then
+  echo "FAIL: check-no-sender missed a sender class"; exit 1
+fi
+echo "check-no-sender: self-test passed"

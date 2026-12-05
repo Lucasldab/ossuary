@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Fails if an APK could send ML Kit's usage logs (spec D2): any class of
+# com.google.android.datatransport.cct other than the stand-in CCTDestination,
+# the sender's class names anywhere, or a transport backend in the manifest.
+# (The strings googleapis.com and firebaselogging are no test: the first is in
+# every Play-services build as OAuth scope constants, the second in none.)
+set -euo pipefail
+apk=${1:?usage: check-no-sender APK}
+sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}
+aapt2="$(ls -d "$sdk"/build-tools/*/ | sort -V | tail -1)aapt2"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+unzip -q "$apk" 'classes*.dex' -d "$tmp"
+bad=0
+classes=$(cat "$tmp"/classes*.dex | grep -ao 'Lcom/google/android/datatransport/cct/[A-Za-z0-9_$/]*;' | sort -u \
+  | grep -vx 'Lcom/google/android/datatransport/cct/CCTDestination;' || true)
+if [ -n "$classes" ]; then
+  echo "sender classes in $apk:"; echo "$classes"; bad=1
+fi
+for s in CctTransportBackend CctBackendFactory; do
+  if cat "$tmp"/classes*.dex | grep -aq "$s"; then echo "string $s in $apk"; bad=1; fi
+done
+if "$aapt2" dump xmltree --file AndroidManifest.xml "$apk" | grep -q '"backend:'; then
+  echo "a transport backend is registered in the manifest of $apk"; bad=1
+fi
+[ "$bad" = 0 ] && echo "no log sender in $apk"
+exit "$bad"

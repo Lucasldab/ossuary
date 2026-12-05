@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ossuary: a small skull glyph. Cranium + jaw in bone white, sockets and
+     nose in the violet accent, all inside the 72x72 safe zone of 108x108. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#E3DAC9"
+        android:pathData="M54,30 C40,30 34,40 34,51 C34,58 37,62 41,64 L41,72 L67,72 L67,64 C71,62 74,58 74,51 C74,40 68,30 54,30 Z" />
+    <path android:fillColor="#9A6DD7" android:pathData="M41,48 h9 v8 h-9 z" />
+    <path android:fillColor="#9A6DD7" android:pathData="M58,48 h9 v8 h-9 z" />
+    <path android:fillColor="#9A6DD7" android:pathData="M52,59 h4 v5 h-4 z" />
+    <path android:fillColor="#0D0D0D" android:pathData="M47,67 h2 v5 h-2 z M53,67 h2 v5 h-2 z M59,67 h2 v5 h-2 z" />
+</vector>
