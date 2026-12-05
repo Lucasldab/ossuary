@@ -31,6 +31,7 @@ import io.lldab.ossuary.domain.Deck
 import io.lldab.ossuary.domain.Location
 import io.lldab.ossuary.domain.archidektId
 import io.lldab.ossuary.domain.coverage
+import io.lldab.ossuary.domain.isBadArchidektLink
 import io.lldab.ossuary.domain.parseDeckList
 import io.lldab.ossuary.ui.CardRow
 import io.lldab.ossuary.ui.LocationMenu
@@ -55,7 +56,7 @@ fun DecksScreen(container: AppContainer, onOpen: (String) -> Unit, onBack: () ->
         var basics by rememberSaveable { mutableStateOf(false) }
         val id = archidektId(text)
         val lines = remember(text) { if (id == null) parseDeckList(text) else emptyList() }
-        val badLink = id == null && text.contains("archidekt.com", ignoreCase = true)
+        val badLink = isBadArchidektLink(text)
         val ready = if (id != null) true else !badLink && name.isNotBlank() && lines.isNotEmpty()
         var busy by remember { mutableStateOf(false) }
         Column(Modifier.fillMaxSize().padding(horizontal = 8.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -53,7 +53,7 @@ class DeckListTest {
     )
 
     @Test fun zeroAndNothingAreSkipped() {
-        assertEquals(listOf(line("Opt")), parseDeckList("0 Sol Ring\n1 Opt\n99999999999 Island"))
+        assertEquals(listOf(line("Opt")), parseDeckList("0 Sol Ring\n1 Opt\n99999999999x Island"))
         assertEquals(emptyList<DeckLine>(), parseDeckList(""))
         assertEquals(emptyList<DeckLine>(), parseDeckList("Commander\n\nSideboard"))
     }
@@ -76,7 +76,7 @@ class DeckListTest {
     }
 
     @Test fun hugeCountsAreSkippedAndSumsCapped() {
-        assertEquals(listOf(line("Opt")), parseDeckList("1000 Island\n1 Opt"))
+        assertEquals(listOf(line("Opt")), parseDeckList("1000x Island\n1 Opt"))
         assertEquals(listOf(line("Island", 999)), parseDeckList("600 Island\n600 island"))
     }
 
@@ -89,4 +89,21 @@ class DeckListTest {
         listOf(line("Sol Ring"), line("Opt")),
         parseDeckList("1 Sol Ring ^Have,#37d67a^\n1 Opt [Draw] ^Want,#ff0000^"),
     )
+
+    @Test fun xGluedToTheCountParses() = assertEquals(
+        listOf(line("Opt"), line("Sol Ring", 2), line("Xenagos, God of Revels")),
+        parseDeckList("1xOpt\n2X Sol Ring\n1 Xenagos, God of Revels"),
+    )
+
+    @Test fun aBareNumberOver999StaysInTheName() = assertEquals(
+        listOf(line("1996 World Champion"), line("Opt")),
+        parseDeckList("1996 World Champion\n1000x Opt\n1 Opt"),
+    )
+
+    @Test fun onlyAWholeBoxLineIsABadLink() {
+        assertEquals(true, isBadArchidektLink("https://archidekt.com/nope"))
+        assertEquals(false, isBadArchidektLink("https://archidekt.com/decks/12/x"))
+        assertEquals(false, isBadArchidektLink("// from archidekt.com\n1 Opt\n1 Sol Ring"))
+        assertEquals(false, isBadArchidektLink("1 Opt"))
+    }
 }
