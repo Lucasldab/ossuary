@@ -1,5 +1,8 @@
 package io.lldab.ossuary.ui.trades
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import io.lldab.ossuary.ui.Hairline
 import io.lldab.ossuary.ui.OneLine
 import io.lldab.ossuary.ui.TermButton
@@ -33,13 +36,17 @@ fun TradesScreen(container: AppContainer, onOpen: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     val rows = tradeRows(state)
     Column(Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
+        var opening by remember { mutableStateOf(false) }
         TermButton("New Trade", {
+            opening = true
             scope.launch {
-                val id = container.collection.newTrade()
-                container.state.awaitState { it.draft(id) != null }
-                onOpen(id)
+                try {
+                    val id = container.collection.newTrade()
+                    container.state.awaitState { it.draft(id) != null }
+                    onOpen(id)
+                } finally { opening = false }
             }
-        })
+        }, enabled = !opening)
         if (rows.isEmpty()) Text("No Trades yet.", Modifier.padding(12.dp), color = OnSurfaceMuted)
         LazyColumn {
             items(rows, key = { it.uuid }) { r ->
