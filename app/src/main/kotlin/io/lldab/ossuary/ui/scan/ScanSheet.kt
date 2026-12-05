@@ -9,6 +9,7 @@ import io.lldab.ossuary.domain.Price
 import io.lldab.ossuary.domain.Printing
 import io.lldab.ossuary.domain.Rates
 import io.lldab.ossuary.domain.Status
+import io.lldab.ossuary.domain.finishOptions
 import io.lldab.ossuary.recognize.Corners
 import io.lldab.ossuary.recognize.Recognition
 
@@ -37,8 +38,7 @@ data class ScanSheet(
 
     /** The Finishes the shown Printing exists in (all three while unknown). */
     val finishes: List<Finish>
-        get() = printing?.finishes?.mapNotNull { f -> Finish.entries.find { it.name.lowercase() == f } }
-            ?.takeIf { it.isNotEmpty() } ?: Finish.entries.toList()
+        get() = printing?.finishOptions ?: Finish.entries.toList()
 
     fun withLookup(l: Lookup): ScanSheet =
         if (picked) copy(loading = false) else withPrinting(l.suggested ?: l.default, suggested = l.suggested != null, picked = false)

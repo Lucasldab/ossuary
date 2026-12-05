@@ -12,6 +12,18 @@ data class GetEntry(val id: String, val draft: CardDraft, val quantity: Int = 1)
 
     /** The Price of one of these Cards, from the Printing shown when it was scanned. */
     fun price(rates: Rates?): Price? = draft.printing?.let { Money.priceOf(it, draft.finish, rates) }
+
+    fun withQuantity(n: Int): GetEntry = copy(quantity = n.coerceIn(1, 99))
+
+    /** A Printing picked in the picker: a tap, so the line is Confirmed (D7). The Finish moves to one the Printing has. */
+    fun withPrinting(p: Printing): GetEntry {
+        val finish = draft.finish.takeIf { it in p.finishOptions } ?: p.finishOptions.first()
+        return copy(draft = draft.copy(name = p.name, printing = p, status = Status.CONFIRMED, finish = finish,
+            suggestedSet = null, suggestedNumber = null))
+    }
+
+    fun withFinish(f: Finish): GetEntry = copy(draft = draft.copy(finish = f))
+    fun withCondition(c: Condition): GetEntry = copy(draft = draft.copy(condition = c))
 }
 
 /** One side: its Cards' total, its cash, how many Cards. */
@@ -71,6 +83,8 @@ data class TradeDraft(
     fun withoutGive(card: String): TradeDraft = copy(give = give - card, refusal = null)
     fun withGet(entry: GetEntry): TradeDraft = copy(get = get + entry, refusal = null)
     fun withoutGet(entryId: String): TradeDraft = copy(get = get.filterNot { it.id == entryId }, refusal = null)
+    fun withGetEntry(id: String, change: (GetEntry) -> GetEntry): TradeDraft =
+        copy(get = get.map { if (it.id == id) change(it) else it }, refusal = null)
 
     fun withCash(side: Side, sek: Long): TradeDraft {
         require(sek >= 0) { "cash is never negative" }

@@ -116,3 +116,7 @@ data class Printing(
     fun hasFace(cardName: String): Boolean =
         (listOf(name) + name.split(" // ")).any { it.equals(cardName, ignoreCase = true) }
 }
+
+/** The Finishes this Printing exists in; all three when Scryfall lists none. */
+val Printing.finishOptions: List<Finish>
+    get() = finishes.mapNotNull { f -> Finish.entries.find { it.name.lowercase() == f } }.ifEmpty { Finish.entries.toList() }

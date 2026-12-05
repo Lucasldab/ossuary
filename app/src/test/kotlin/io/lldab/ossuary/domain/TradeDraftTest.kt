@@ -128,4 +128,53 @@ class TradeDraftTest {
         assertTrue(totals.approx)
         assertEquals("Trade of 5 Dec", t.label)
     }
+
+    private fun editPrinting(id: String, set: String, number: String, finishes: List<String> = listOf("nonfoil", "foil"), name: String = "Opt") =
+        Printing(scryfallId = id, name = name, set = set, number = number, finishes = finishes)
+
+    private fun editEntry(status: Status = Status.UNCONFIRMED, finish: Finish = Finish.NONFOIL, quantity: Int = 1) = GetEntry(
+        id = "e1", quantity = quantity, draft = CardDraft(name = "Opt", printing = editPrinting("p1", "xln", "65"), status = status,
+            finish = finish, condition = Condition.NM, lang = "en", location = "", suggestedSet = "xln", suggestedNumber = "65"))
+
+    @Test fun quantityStaysBetweenOneAndNinetyNine() {
+        assertEquals(3, editEntry().withQuantity(3).quantity)
+        assertEquals(1, editEntry().withQuantity(0).quantity)
+        assertEquals(99, editEntry().withQuantity(120).quantity)
+    }
+
+    @Test fun pickingAPrintingConfirmsTheLine() {
+        val e = editEntry().withPrinting(editPrinting("p2", "sld", "2068", name = "Opt"))
+        assertEquals("p2", e.draft.printing?.scryfallId)
+        assertEquals(Status.CONFIRMED, e.draft.status)
+        assertEquals("Opt", e.draft.name)
+        assertNull(e.draft.suggestedSet)
+    }
+
+    @Test fun aPrintingWithoutTheFinishMovesToOneItHas() {
+        val e = editEntry(finish = Finish.FOIL).withPrinting(editPrinting("p3", "mh3", "1", finishes = listOf("nonfoil")))
+        assertEquals(Finish.NONFOIL, e.draft.finish)
+        val etched = editEntry(finish = Finish.ETCHED).withPrinting(editPrinting("p4", "mh3", "2", finishes = emptyList()))
+        assertEquals(Finish.ETCHED, etched.draft.finish)   // a Printing listing no Finishes allows all three
+    }
+
+    @Test fun finishAndConditionChangeOnlyThemselves() {
+        val e = editEntry().withFinish(Finish.FOIL).withCondition(Condition.LP)
+        assertEquals(Finish.FOIL, e.draft.finish)
+        assertEquals(Condition.LP, e.draft.condition)
+        assertEquals(Status.UNCONFIRMED, e.draft.status)   // D7: only a picked Printing confirms
+    }
+
+    @Test fun editingAGetLineClearsTheRefusalAndTouchesOnlyThatLine() {
+        val other = editEntry().copy(id = "e2")
+        val d = TradeDraft(uuid = "t", createdAt = "2026-12-05T10:00:00", get = listOf(editEntry(), other), refusal = "x is already gone")
+        val after = d.withGetEntry("e1") { it.withQuantity(4) }
+        assertEquals(listOf(4, 1), after.get.map { it.quantity })
+        assertNull(after.refusal)
+        assertEquals(d.get, d.withGetEntry("nope") { it.withQuantity(4) }.get)
+    }
+
+    @Test fun finishOptions() {
+        assertEquals(listOf(Finish.NONFOIL, Finish.FOIL), editPrinting("p", "s", "1").finishOptions)
+        assertEquals(Finish.entries.toList(), editPrinting("p", "s", "1", finishes = emptyList()).finishOptions)
+    }
 }
