@@ -277,9 +277,14 @@ class CardCollection(
      * Put back an open Trade [deleteTrade] removed, with the same uuid and contents; a no-op when that uuid exists
      * again. Give Cards that went Gone or onto another Trade meanwhile stay off; returns why for each (empty: all back).
      */
-    suspend fun restoreTrade(d: TradeDraft): List<String> = db.withTransaction {
-        if (!d.open || dao.tradeDraft(d.uuid) != null) return@withTransaction emptyList()
+    suspend fun restoreTrade(d: TradeDraft): List<String> {
+        // read before the transaction, as give() does: collecting the state flow inside it can stall
         val cards = current().cards.associateBy { it.uuid }
+        return db.withTransaction { restoreTradeIn(d, cards) }
+    }
+
+    private suspend fun restoreTradeIn(d: TradeDraft, cards: Map<String, Card>): List<String> {
+        if (!d.open || dao.tradeDraft(d.uuid) != null) return emptyList()
         val elsewhere = TradeDraft.givenElsewhere(dao.allTradeDrafts().map { it.draft() }, except = d.uuid)
         val why = mutableListOf<String>()
         var kept = d
@@ -294,7 +299,7 @@ class CardCollection(
             if (reason != null) { why += reason; kept = kept.withoutGive(u) }
         }
         dao.putTradeDraft(TradeDraftRow.of(kept))
-        why
+        return why
     }
 
     /**
