@@ -10,6 +10,16 @@ The server side is `cards serve` (a small Python API over the collection databas
 app talks to nothing else. The Google transport that ML Kit bundles is removed at build
 time and a release check fails if it comes back (`scripts/check-no-sender`).
 
+## Trades
+
+The Trades tab keeps a Trade as two sides: Cards you give from the Collection and Cards
+you get (scanned straight onto the Get side), with cash in SEK on either side and the
+difference shown as it changes. An open Trade lives only on the phone. Complete sends it
+to the server as one change: the Give side becomes Gone, the Get side joins the
+Collection, and each side's value is frozen at that day's prices. If the server refuses
+it (a Card already gone, say), the Trade reopens with the reason. Undo is possible on the
+day a Trade completed.
+
 ## Build
 
     ./gradlew :app:testDebugUnitTest :app:assembleRelease
