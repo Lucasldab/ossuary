@@ -23,6 +23,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import io.lldab.ossuary.domain.ListView
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.BorderStroke
@@ -203,15 +210,15 @@ fun TermButton(label: String, onClick: () -> Unit, enabled: Boolean = true, prim
  * [minHeight] is the touch target (40 dp; the colour chips use 32 dp).
  */
 @Composable
-fun TextToggle(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, minHeight: Dp = 40.dp) {
+fun TextToggle(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, minHeight: Dp = 40.dp, enabled: Boolean = true) {
     Box(
         modifier.heightIn(min = minHeight)
             .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick).padding(horizontal = 10.dp),
+            .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick).padding(horizontal = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false,
-            color = if (selected) MaterialTheme.colorScheme.onPrimary else OnBackground)
+            color = if (!enabled) OnSurfaceMuted.copy(alpha = 0.5f) else if (selected) MaterialTheme.colorScheme.onPrimary else OnBackground)
     }
 }
 
@@ -320,9 +327,16 @@ fun CardRow(
     eur: String,
     sek: String?,
     modifier: Modifier = Modifier,
+    thumb: Boolean = false,
+    imageUrl: String? = null,
 ) {
     Column(modifier.fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 12.dp), verticalArrangement = Arrangement.Center) {
+        Row(Modifier.fillMaxWidth().heightIn(min = if (thumb) 52.dp else 44.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+          if (thumb) {
+            CardImage(imageUrl, Modifier.size(width = 34.dp, height = 48.dp))
+            Spacer(Modifier.width(8.dp))
+          }
+          Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
             Row(verticalAlignment = Alignment.Bottom) {
                 OneLine(title, Modifier.weight(1f), MaterialTheme.typography.bodyMedium)
                 Text(eur, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodySmall, color = Bone, softWrap = false, maxLines = 1)
@@ -331,8 +345,41 @@ fun CardRow(
                 OneLine(meta.ifEmpty { " " }, Modifier.weight(1f), MaterialTheme.typography.labelSmall, OnSurfaceMuted)
                 Text(sek ?: " ", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelSmall, color = OnSurfaceMuted, softWrap = false, maxLines = 1)
             }
+          }
         }
         Hairline()
+    }
+}
+
+/** `view: rows ▾` with off, rows and grid. */
+@Composable
+fun ViewMenu(view: ListView, onSelect: (ListView) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        MenuChip("view: ${view.label} ▾") { open = true }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            for (v in ListView.entries) DropdownMenuItem(text = { Text(v.label) }, onClick = { open = false; onSelect(v) })
+        }
+    }
+}
+
+/** A grid tile: the Card's face, its title and its Price, each on one line. */
+@Composable
+fun CardTile(title: String, eur: String, imageUrl: String?, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        CardImage(imageUrl, Modifier.fillMaxWidth().aspectRatio(488f / 680f))
+        OneLine(title, style = MaterialTheme.typography.labelSmall)
+        Text(eur, style = MaterialTheme.typography.labelSmall, color = Bone, softWrap = false, maxLines = 1)
+    }
+}
+
+/** Three tiles to a row, inside a LazyColumn; a short last row leaves its empty cells. */
+fun <T> LazyListScope.tileRows(items: List<T>, key: (T) -> Any, tile: @Composable (T, Modifier) -> Unit) {
+    items(items.chunked(3), key = { key(it.first()) }) { chunk ->
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (x in chunk) tile(x, Modifier.weight(1f))
+            repeat(3 - chunk.size) { Spacer(Modifier.weight(1f)) }
+        }
     }
 }
 

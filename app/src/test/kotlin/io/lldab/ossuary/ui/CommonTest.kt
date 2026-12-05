@@ -2,6 +2,7 @@ package io.lldab.ossuary.ui
 
 import io.lldab.ossuary.data.CollectionState
 import io.lldab.ossuary.data.HearthStatus
+import io.lldab.ossuary.domain.ListView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -23,5 +24,10 @@ class CommonTest {
         assertEquals("2 Cards", counted(2, "Card"))
         assertEquals("1 change waiting", waitingText(1))
         assertEquals("3 changes waiting", waitingText(3))
+    }
+
+    @Test fun viewMenuLabels() {
+        assertEquals(listOf("off", "rows", "grid"), ListView.entries.map { it.label })
+        assertEquals("view: grid ▾", "view: ${ListView.GRID.label} ▾")
     }
 }
