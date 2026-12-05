@@ -5,6 +5,10 @@ import io.lldab.ossuary.domain.Board
 import io.lldab.ossuary.domain.Card
 import io.lldab.ossuary.domain.Command
 import io.lldab.ossuary.domain.CommandResult
+import io.lldab.ossuary.domain.CostSource
+import io.lldab.ossuary.domain.Costs
+import io.lldab.ossuary.domain.Lot
+import io.lldab.ossuary.domain.Paid
 import io.lldab.ossuary.domain.CompletedTrade
 import io.lldab.ossuary.domain.Deck
 import io.lldab.ossuary.domain.DeckLine
@@ -45,6 +49,8 @@ class FakeHearth : Hearth {
     val cards = linkedMapOf<String, Card>()
     val trades = linkedMapOf<String, CompletedTrade>()
     val decks = linkedMapOf<String, Deck>()
+    val lots = linkedMapOf<String, Lot>()
+    private fun eur(p: Paid) = Costs.toEur(p.amount, p.currency, rates)
     var archidektCards = listOf(DeckLine("Sol Ring", priceEur = 1.5), DeckLine("Mohiam, Imperial Truthsayer", board = Board.COMMANDER, priceEur = 0.4))
     val locations = mutableListOf(Location("loc-1", "Trade binder"))
     private val outcomes = mutableMapOf<String, CommandResult>()
@@ -58,7 +64,7 @@ class FakeHearth : Hearth {
     override suspend fun collection(): Snapshot {
         gate()
         if (failPull) throw HearthException(null, "connection reset")
-        return Snapshot(cards.values.toList(), locations.toList(), rates, "loc-1", trades = trades.values.reversed(), decks = decks.values.toList())
+        return Snapshot(cards.values.toList(), locations.toList(), rates, "loc-1", trades = trades.values.reversed(), decks = decks.values.toList(), lots = lots.values.toList())
     }
 
     override suspend fun send(commands: List<Command>): List<CommandResult> {
@@ -94,6 +100,11 @@ class FakeHearth : Hearth {
                     lang = c.card.lang, finish = c.card.finish, condition = c.card.condition, location = c.card.location,
                     priceEur = price?.eur, scannedAt = "2026-12-06T09:00:00",
                 )
+                val lot = c.card.lot
+                val paid = c.card.cost
+                if (lot != null) cards[c.card.uuid] = cards.getValue(c.card.uuid).copy(costSource = CostSource.LOT, lot = lot)
+                else if (paid != null) cards[c.card.uuid] = cards.getValue(c.card.uuid).copy(
+                    costSource = CostSource.BOUGHT, costEur = eur(paid), costAmount = paid.amount, costCurrency = paid.currency)
             }
             is Command.Confirm -> cards.computeIfPresent(c.card) { _, card ->
                 val p = printings.first { it.scryfallId == c.scryfallId }
@@ -103,7 +114,7 @@ class FakeHearth : Hearth {
             is Command.SetFinish -> cards.computeIfPresent(c.card) { _, card -> card.copy(finish = c.finish) }
             is Command.SetCondition -> cards.computeIfPresent(c.card) { _, card -> card.copy(condition = c.condition) }
             is Command.Move -> cards.computeIfPresent(c.card) { _, card -> card.copy(location = c.location) }
-            is Command.Gone -> cards.computeIfPresent(c.card) { _, card -> card.copy(goneAt = "2026-12-06T09:00:00") }
+            is Command.Gone -> cards.computeIfPresent(c.card) { _, card -> card.copy(goneAt = "2026-12-06T09:00:00", soldEur = c.sold?.let { eur(it) }) }
             is Command.Discard -> cards.remove(c.card)
             is Command.AddLocation -> locations += c.location
             is Command.CompleteTrade -> {
@@ -125,6 +136,21 @@ class FakeHearth : Hearth {
             is Command.RefreshDeck -> decks.computeIfPresent(c.deck) { _, d -> d.copy(readAt = "2026-12-07T09:00:00") }
             is Command.SetDeck -> decks.computeIfPresent(c.deck) { _, d -> d.copy(name = c.name, location = c.location, basicLands = c.basicLands) }
             is Command.DeleteDeck -> decks.remove(c.deck)
+            is Command.SetCost -> cards.computeIfPresent(c.card) { _, card ->
+                val paid = c.cost
+                if (paid == null) card.copy(costSource = CostSource.UNKNOWN, costEur = null, costAmount = null, costCurrency = null, lot = null)
+                else card.copy(costSource = CostSource.BOUGHT, costEur = eur(paid), costAmount = paid.amount, costCurrency = paid.currency, lot = null)
+            }
+            is Command.OpenLot -> lots[c.lot.uuid] = Lot(c.lot.uuid, c.lot.label, c.lot.amount, c.lot.currency,
+                eur(Paid(c.lot.amount, c.lot.currency, c.lot.on)), "2026-12-06T09:00:00")
+            is Command.CloseLot -> lots.computeIfPresent(c.lot) { _, lot ->
+                val amountEur = lot.amountEur ?: 0.0
+                val members = cards.values.filter { it.lot == lot.uuid }
+                Costs.split(amountEur, members.map { it.priceEur }).zip(members).forEach { (share, card) ->
+                    cards[card.uuid] = card.copy(costEur = share, costAmount = Costs.shareAmount(share, lot.amount, amountEur), costCurrency = lot.currency)
+                }
+                lot.copy(closedAt = "2026-12-06T09:00:00")
+            }
         }
     }
 

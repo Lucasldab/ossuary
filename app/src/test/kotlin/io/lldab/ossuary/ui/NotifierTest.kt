@@ -4,6 +4,7 @@ import androidx.compose.material3.SnackbarHostState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -53,5 +54,66 @@ class NotifierTest {
         assertNotNull(host.currentSnackbarData)
         assertTrue(host.currentSnackbarData!!.visuals.message == "two")
         scope.cancel()
+    }
+
+    private fun TestScope.fixture(): Triple<SnackbarHostState, CoroutineScope, CoroutineScope> =
+        Triple(SnackbarHostState(), CoroutineScope(UnconfinedTestDispatcher(testScheduler) + Job()),
+            CoroutineScope(UnconfinedTestDispatcher(testScheduler) + Job()))
+
+    @Test fun deferredUndoCommitsNothing() = runTest {
+        val (host, ui, app) = fixture()
+        var commits = 0
+        val n = Notifier(host, ui, app)
+        n.deferred("L1", "Closing Lot") { commits++ }
+        assertTrue(n.isPending("L1"))
+        host.currentSnackbarData!!.performAction()
+        assertEquals(0, commits)
+        assertFalse(n.isPending("L1"))
+    }
+
+    @Test fun plainMessagesWaitForAPendingClose() = runTest {
+        val (host, ui, app) = fixture()
+        val n = Notifier(host, ui, app)
+        n.deferred("L1", "Closing Lot") { }
+        n.sayUnlessPending("Added")
+        assertEquals("Closing Lot", host.currentSnackbarData!!.visuals.message)
+        host.currentSnackbarData!!.performAction()
+        n.sayUnlessPending("Added")
+        assertEquals("Added", host.currentSnackbarData!!.visuals.message)
+    }
+
+    @Test fun deferredTimeoutOrReplacedCommitsOnce() = runTest {
+        val (host, ui, app) = fixture()
+        var a = 0
+        var b = 0
+        val n = Notifier(host, ui, app)
+        n.deferred("L1", "one") { a++ }
+        host.currentSnackbarData!!.dismiss()
+        assertEquals(1, a)
+        n.deferred("L2", "two") { b++ }
+        n.say("replaced")
+        assertEquals(1, b)
+        assertFalse(n.isPending("L2"))
+    }
+
+    @Test fun deferredSurvivesTheUiScopeBeingCancelled() = runTest {
+        val (host, ui, app) = fixture()
+        var commits = 0
+        val n = Notifier(host, ui, app)
+        n.deferred("L1", "Closing") { commits++ }
+        ui.cancel()
+        assertEquals(1, commits)
+        assertFalse(n.isPending("L1"))
+    }
+
+    @Test fun aSecondDeferredWithTheSameKeyWhilePendingIsIgnored() = runTest {
+        val (host, ui, app) = fixture()
+        var commits = 0
+        val n = Notifier(host, ui, app)
+        n.deferred("L1", "first") { commits++ }
+        n.deferred("L1", "second") { commits += 10 }
+        assertEquals("first", host.currentSnackbarData!!.visuals.message)
+        host.currentSnackbarData!!.dismiss()
+        assertEquals(1, commits)
     }
 }

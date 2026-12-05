@@ -55,7 +55,7 @@ class MainActivity : ComponentActivity() {
                 val nav = rememberNavController()
                 val snackbar = remember { SnackbarHostState() }
                 // the activity's scope: no screen leaving can cancel an action or its Undo
-                val notifier = remember { Notifier(snackbar, lifecycleScope) }
+                val notifier = remember { Notifier(snackbar, lifecycleScope, (application as OssuaryApp).appScope) }
                 val current by nav.currentBackStackEntryAsState()
                 val route = current?.destination?.route
                 CompositionLocalProvider(LocalNotifier provides notifier) {

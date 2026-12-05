@@ -28,6 +28,13 @@ object Money {
 
     fun eur(v: Double): String = "€" + String.format(Locale.ROOT, "%.2f", v)
 
+    /** An amount as typed: "65 kr" (whole kronor), "€6.50", "R$40.00". */
+    fun typed(amount: Double, currency: Currency): String = when (currency) {
+        Currency.SEK -> "${amount.roundToLong()} kr"
+        Currency.EUR -> eur(amount)
+        Currency.BRL -> "R$" + String.format(Locale.ROOT, "%.2f", amount)
+    }
+
     fun sek(eur: Double, rates: Rates): String = "${(eur * rates.sek).roundToLong()} kr"
 
     fun both(eur: Double, rates: Rates?): String = if (rates == null) eur(eur) else "${eur(eur)} · ${sek(eur, rates)}"

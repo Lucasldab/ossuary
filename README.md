@@ -32,6 +32,20 @@ Collection for the commander's colour identity. Decks travel with the Collection
 work offline; deleting one can be undone for a few seconds (an Archidekt Deck is then read
 again).
 
+## Cost
+
+A Card can carry what it cost. Scan has an optional `paid ›` line (a bare number is kr; `€6,50`
+and `R$ 40` work too, converted at that day's ECB rate), and a Card's detail can set it later.
+For boosters and bundles, open a Lot from Scan's `lot ›` line (`Play Booster, 65 kr`): Cards scanned
+while it is open belong to it, and closing it shares the price over them by each Card's Price that
+day (closing can be undone for a few seconds). A Card got in a Trade costs its share of what was
+given. Mark Gone takes an optional sale price, and `loc: Sold` lists what was sold and the gain.
+The Collection header adds up Cost, today's value and the difference.
+
+Once a day the server pushes one notification for owned Cards whose Price moved at least 25 % and
+€1 over the week, and for bought Cards that are now worth twice what they cost. The thresholds are
+in `~/.config/cards/movers.toml` on the server.
+
 ## Trades
 
 The Trades tab keeps a Trade as two sides: Cards you give from the Collection and Cards

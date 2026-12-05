@@ -119,4 +119,13 @@ class GroupsTest {
         val plain = groups(listOf(card(null, id = null, status = Status.UNIDENTIFIED, set = "", number = "")), "", null).single()
         assertEquals("1× Unidentified Card", groupTitle(plain))
     }
+
+    @Test fun soldListsGoneCardsWithASalePrice() {
+        val owned = Card(uuid = "a", status = Status.CONFIRMED, name = "Opt", location = "l", scannedAt = "2026-12-05T12:00:00")
+        val sold = owned.copy(uuid = "b", goneAt = "2026-12-06T09:00:00", soldEur = 5.0)
+        val given = owned.copy(uuid = "c", goneAt = "2026-12-06T09:00:00")
+        assertEquals(listOf("b"), groups(listOf(owned, sold, given), "", SOLD).flatMap { it.cards }.map { it.uuid })
+        assertEquals(listOf("a"), groups(listOf(owned, sold, given), "", null).flatMap { it.cards }.map { it.uuid })
+        assertEquals(listOf("a"), groups(listOf(owned, sold, given), "", "l").flatMap { it.cards }.map { it.uuid })
+    }
 }

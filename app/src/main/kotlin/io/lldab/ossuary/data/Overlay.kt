@@ -2,6 +2,10 @@ package io.lldab.ossuary.data
 
 import io.lldab.ossuary.domain.Card
 import io.lldab.ossuary.domain.Command
+import io.lldab.ossuary.domain.CostSource
+import io.lldab.ossuary.domain.Costs
+import io.lldab.ossuary.domain.Lot
+import io.lldab.ossuary.domain.Paid
 import io.lldab.ossuary.domain.Deck
 import io.lldab.ossuary.domain.DeckSpec
 import io.lldab.ossuary.domain.deckSourceName
@@ -23,11 +27,12 @@ import io.lldab.ossuary.domain.TradeSpec
  */
 data class Pending(val command: Command, val hint: Printing?, val at: String, val hints: Map<String, Printing> = emptyMap())
 
-data class View(val cards: List<Card>, val locations: List<Location>, val trades: List<CompletedTrade> = emptyList(), val decks: List<Deck> = emptyList())
+data class View(val cards: List<Card>, val locations: List<Location>, val trades: List<CompletedTrade> = emptyList(), val decks: List<Deck> = emptyList(), val lots: List<Lot> = emptyList())
 
 /**
  * The snapshot with every pending command applied on top, in order: what the phone
- * shows until hearth's next snapshot. Deck commands show at once, too. Pure; hearth's answer always wins at the next pull.
+ * shows until hearth's next snapshot. Deck, Cost, Lot and sale price commands show at once, too; a closing Lot is split
+ * here with hearth's arithmetic. Trade Costs are not predicted (Decision 5). Pure; hearth's answer always wins at the next pull.
  * hearth refuses every change to a Gone card except discard (ledger._owned), so the
  * overlay does the same.
  */
@@ -38,11 +43,13 @@ fun overlay(snapshot: Snapshot, pending: List<Pending>): View {
     snapshot.trades.forEach { trades[it.uuid] = it }
     val decks = LinkedHashMap<String, Deck>()
     snapshot.decks.forEach { decks[it.uuid] = it }
+    val lots = LinkedHashMap<String, Lot>()
+    snapshot.lots.forEach { lots[it.uuid] = it }
     val locations = snapshot.locations.toMutableList()
     val rates = snapshot.rates
     for (p in pending) {
         when (val c = p.command) {
-            is Command.Add -> if (c.card.uuid !in cards) cards[c.card.uuid] = added(c.card, p.hint, rates, p.at)
+            is Command.Add -> if (c.card.uuid !in cards) cards[c.card.uuid] = withCost(added(c.card, p.hint, rates, p.at), c.card.cost, c.card.lot, rates)
             is Command.Confirm -> cards.change(c.card) { withPrinting(it, p.hint, rates, p.at).copy(status = Status.CONFIRMED) }
             is Command.SetFinish -> cards.change(c.card) { card ->
                 val price = p.hint?.let { Money.priceOf(it, c.finish, rates) }
@@ -50,7 +57,7 @@ fun overlay(snapshot: Snapshot, pending: List<Pending>): View {
             }
             is Command.SetCondition -> cards.change(c.card) { it.copy(condition = c.condition) }
             is Command.Move -> cards.change(c.card) { it.copy(location = c.location) }
-            is Command.Gone -> cards.change(c.card) { it.copy(goneAt = p.at) }
+            is Command.Gone -> cards.change(c.card) { it.copy(goneAt = p.at, soldEur = c.sold?.let { s -> Costs.toEur(s.amount, s.currency, rates) }) }
             is Command.Discard -> cards.remove(c.card)
             is Command.AddLocation -> if (locations.none { it.uuid == c.location.uuid }) locations += c.location
             is Command.CompleteTrade -> if (c.trade.uuid !in trades) completed(c.trade, p, cards, rates)?.let { trades[it.uuid] = it }
@@ -66,9 +73,17 @@ fun overlay(snapshot: Snapshot, pending: List<Pending>): View {
                 decks[c.deck] = it.copy(name = c.name, location = c.location, basicLands = c.basicLands, pending = true)
             }
             is Command.DeleteDeck -> decks.remove(c.deck)
+            is Command.SetCost -> cards.change(c.card) { withCost(it, c.cost, null, rates) }
+            is Command.OpenLot -> if (c.lot.uuid !in lots) lots[c.lot.uuid] = Lot(
+                c.lot.uuid, c.lot.label, c.lot.amount, c.lot.currency, Costs.toEur(c.lot.amount, c.lot.currency, rates), p.at, pending = true,
+            )
+            is Command.CloseLot -> lots[c.lot]?.takeIf { it.open }?.let { lot ->
+                lots[c.lot] = lot.copy(closedAt = p.at, pending = true)
+                closeLot(lot, cards)
+            }
         }
     }
-    return View(cards.values.toList(), locations, trades.values.sortedByDescending { it.completedAt }, decks.values.toList())
+    return View(cards.values.toList(), locations, trades.values.sortedByDescending { it.completedAt }, decks.values.toList(), lots.values.toList())
 }
 
 private inline fun MutableMap<String, Card>.change(uuid: String, f: (Card) -> Card) {
@@ -82,6 +97,27 @@ private fun added(n: NewCard, hint: Printing?, rates: Rates?, at: String): Card 
         scannedAt = at, pending = true,
     )
     return withPrinting(base, hint, rates, at)
+}
+
+/** A Cost as sent: the open Lot (no EUR until it closes), money paid (EUR at today's rates until hearth answers), or unknown. */
+private fun withCost(card: Card, cost: Paid?, lot: String?, rates: Rates?): Card = when {
+    lot != null -> card.copy(costSource = CostSource.LOT, lot = lot, costEur = null, costAmount = null, costCurrency = null)
+    cost != null -> card.copy(costSource = CostSource.BOUGHT, lot = null, costEur = Costs.toEur(cost.amount, cost.currency, rates),
+        costAmount = cost.amount, costCurrency = cost.currency)
+    else -> card.copy(costSource = CostSource.UNKNOWN, lot = null, costEur = null, costAmount = null, costCurrency = null)
+}
+
+/** A closing Lot's amount split across its Cards (in the order hearth adds them) by their Prices, as ledger._close_lot does. */
+private fun closeLot(lot: Lot, cards: MutableMap<String, Card>) {
+    val members = cards.values.filter { it.lot == lot.uuid }
+    val eur = lot.amountEur ?: run {
+        // no rate to convert the Lot's amount: the shares stay unknown until hearth's snapshot, but the Cards leave the open Lot
+        members.forEach { cards[it.uuid] = it.copy(costSource = CostSource.UNKNOWN, lot = null, costEur = null, costAmount = null, costCurrency = null, pending = true) }
+        return
+    }
+    Costs.split(eur, members.map { it.priceEur }).zip(members).forEach { (share, c) ->
+        cards[c.uuid] = c.copy(costEur = share, costAmount = Costs.shareAmount(share, lot.amount, eur), costCurrency = lot.currency, pending = true)
+    }
 }
 
 /** A Deck sent but not yet answered: a pasted list as typed; an Archidekt one empty until hearth reads it. */

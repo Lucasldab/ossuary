@@ -7,15 +7,16 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.foundation.selection.selectable
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.withContext
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.runtime.mutableStateSetOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import io.lldab.ossuary.ui.theme.OnBackground
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -224,12 +225,16 @@ fun Hairline() {
  * The app's one snackbar with Undo. [scope] must outlive every screen (the activity's): [act] and the undo
  * run there, never in a screen's scope, so leaving the screen cannot cancel either.
  */
-class Notifier(private val host: SnackbarHostState, private val scope: CoroutineScope) {
+class Notifier(
+    private val host: SnackbarHostState,
+    private val scope: CoroutineScope,
+    private val durable: CoroutineScope = scope,
+) {
     /** A plain message, no Undo. */
-    fun say(message: String) {
+    fun say(message: String, short: Boolean = false) {
         scope.launch {
             host.currentSnackbarData?.dismiss()
-            host.showSnackbar(message, duration = SnackbarDuration.Long)
+            host.showSnackbar(message, duration = if (short) SnackbarDuration.Short else SnackbarDuration.Long)
         }
     }
 
@@ -243,6 +248,44 @@ class Notifier(private val host: SnackbarHostState, private val scope: Coroutine
             host.currentSnackbarData?.dismiss()
             if (host.showSnackbar(message, actionLabel = "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) {
                 withContext(NonCancellable) { undo() }
+            }
+        }
+    }
+
+    private val pending = mutableStateSetOf<String>()
+
+    /** True while any [deferred] action waits: a plain message would replace its Undo. */
+    fun anyPending(): Boolean = pending.isNotEmpty()
+
+    /** [say] unless a [deferred] Undo is showing: that snackbar is not replaced. */
+    fun sayUnlessPending(message: String, short: Boolean = false) {
+        if (!anyPending()) say(message, short)
+    }
+
+    /** True from [deferred] until its [commit] has finished. */
+    fun isPending(key: String): Boolean = key in pending
+
+    /**
+     * For what cannot be taken back once sent: shows [message] with Undo first, and runs [commit] unless Undo is
+     * tapped (timeout, replaced, or the screen's scope cancelled). The commit runs in [durable], which outlives the
+     * activity. While [key] is pending a second call with it is ignored. [finished] runs after the commit.
+     */
+    fun deferred(key: String, message: String, finished: () -> Unit = {}, commit: suspend () -> Unit) {
+        if (!pending.add(key)) return
+        scope.launch {
+            var undo = false
+            try {
+                host.currentSnackbarData?.dismiss()
+                undo = host.showSnackbar(message, actionLabel = "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed
+            } finally {
+                durable.launch {
+                    try {
+                        if (!undo) commit()
+                    } finally {
+                        pending.remove(key)
+                        finished()
+                    }
+                }
             }
         }
     }
@@ -314,9 +357,10 @@ fun LocationMenu(
     onNew: (() -> Unit)?,
     prefix: String = "loc",
     noneLabel: String? = null,
+    extras: List<Location> = emptyList(),
 ) {
     var open by remember { mutableStateOf(false) }
-    val label = locations.find { it.uuid == selected }?.name ?: noneLabel ?: if (allowAll) "All" else "No Location"
+    val label = (locations + extras).find { it.uuid == selected }?.name ?: noneLabel ?: if (allowAll) "All" else "No Location"
     Box {
         MenuChip("$prefix: $label ▾") { open = true }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
@@ -325,6 +369,7 @@ fun LocationMenu(
             for (loc in locations) {
                 DropdownMenuItem(text = { Text(loc.name) }, onClick = { open = false; onSelect(loc.uuid) })
             }
+            for (x in extras) DropdownMenuItem(text = { Text(x.name) }, onClick = { open = false; onSelect(x.uuid) })
             if (onNew != null) DropdownMenuItem(text = { Text("New Location…") }, onClick = { open = false; onNew() })
         }
     }

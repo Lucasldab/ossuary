@@ -23,8 +23,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -40,11 +38,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import io.lldab.ossuary.data.AppContainer
 import io.lldab.ossuary.domain.Condition
+import io.lldab.ossuary.domain.Lot
 import io.lldab.ossuary.domain.Money
 import io.lldab.ossuary.recognize.Corners
 import io.lldab.ossuary.recognize.MlKitTextSource
@@ -54,11 +54,13 @@ import io.lldab.ossuary.recognize.Recognizer
 import io.lldab.ossuary.ui.Amount
 import io.lldab.ossuary.ui.CardImage
 import io.lldab.ossuary.ui.ChoiceRow
+import io.lldab.ossuary.ui.LocalNotifier
 import io.lldab.ossuary.ui.LocationMenu
 import io.lldab.ossuary.ui.NewLocationDialog
 import io.lldab.ossuary.ui.OneLine
 import io.lldab.ossuary.ui.SlimField
 import io.lldab.ossuary.ui.Stepper
+import io.lldab.ossuary.ui.counted
 import io.lldab.ossuary.ui.picker.NameSearchField
 import io.lldab.ossuary.ui.picker.PrintingPicker
 import io.lldab.ossuary.ui.theme.Background
@@ -87,7 +89,7 @@ fun ScanScreen(container: AppContainer) {
     val context = LocalContext.current
     val state by container.state.collectAsState()
     val scope = rememberCoroutineScope()
-    val snackbar = remember { SnackbarHostState() }
+    val notifier = LocalNotifier.current
 
     var hasCamera by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
@@ -132,6 +134,17 @@ fun ScanScreen(container: AppContainer) {
     var newLocation by remember { mutableStateOf(false) }
     // set from the Add tap until the Cards are in: a second tap must not add them twice
     var adding by remember { mutableStateOf(false) }
+    // A Lot closes only when its snackbar goes without Undo: the close cannot be taken back once sent.
+    val focus = LocalFocusManager.current
+    fun closeLot(lot: Lot) {
+        // the keyboard would cover the snackbar and its Undo
+        focus.clearFocus()
+        notifier.deferred(lot.uuid, "Closing Lot ${lot.label}: ${counted(state.lotSize(lot.uuid), "Card")}") {
+            container.collection.closeLot(lot.uuid)
+        }
+    }
+    // while a close waits on its Undo the Lot counts as closed: new Cards do not join it
+    val joining = joiningLot(state.openLot, state.openLot?.let { notifier.isPending(it.uuid) } == true)
     val reading by inView.collectAsState()
     val seenAt by lastSeen.collectAsState()
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -161,10 +174,7 @@ fun ScanScreen(container: AppContainer) {
         recognitions.collect { rec ->
             when (rec) {
                 is Recognition.Card -> if (sheet == null) open(ScanSheet.of(rec))
-                Recognition.Token -> scope.launch {
-                    snackbar.currentSnackbarData?.dismiss()
-                    snackbar.showSnackbar("Tokens and emblems are not Cards")
-                }
+                Recognition.Token -> notifier.sayUnlessPending("Tokens and emblems are not Cards", short = true)
             }
         }
     }
@@ -181,6 +191,14 @@ fun ScanScreen(container: AppContainer) {
                     uuid?.let { scope.launch { container.collection.setDefaultLocation(it) } }
                 }, allowAll = false, onNew = { newLocation = true }, prefix = "to")
             }
+            // the Lot line is for the Collection; scans to a Trade's Get side are costed by the Trade
+            if (state.scanTrade == null) LotLine(state, closing = state.openLot?.let { notifier.isPending(it.uuid) } == true,
+                onOpen = { label, cost ->
+                    scope.launch {
+                        if (container.collection.openLot(label, cost) == null) notifier.sayUnlessPending("Close the open Lot first", short = true)
+                    }
+                },
+                onClose = { closeLot(it) })
             val openTrades = state.drafts.filter { it.open }
             if (openTrades.isNotEmpty()) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -211,7 +229,6 @@ fun ScanScreen(container: AppContainer) {
             Text(it, style = MaterialTheme.typography.titleLarge, modifier = Modifier.align(Alignment.Center)
                 .background(Background.copy(alpha = 0.7f)).padding(8.dp))
         }
-        Box(Modifier.align(Alignment.BottomCenter)) { io.lldab.ossuary.ui.TermSnackbarHost(snackbar) }
     }
 
     if (newLocation) {
@@ -249,27 +266,36 @@ fun ScanScreen(container: AppContainer) {
                 var langText by remember(s.name) { mutableStateOf(s.lang) }
                 SlimField(langText, { v -> val t = v.take(3); langText = t; sheet = sheet?.withLang(t) }, "Lang",
                     Modifier.width(64.dp), isError = langText.trim().lowercase() !in Corners.LANG_CODES)
+                if (state.scanTrade == null) {
+                    val lot = joining
+                    if (lot != null) {
+                        OneLine("lot: ${lot.label}", Modifier.weight(1f), MaterialTheme.typography.labelMedium, OnSurfaceMuted)
+                    } else {
+                        SlimField(s.paid, { v -> sheet = sheet?.copy(paid = v) }, if (s.quantity > 1) "each, optional" else "optional",
+                            Modifier.weight(1f), isError = !s.paidOk, prompt = "paid › ")
+                    }
+                }
                 Stepper(s.quantity, onMinus = { sheet = s.withQuantity(s.quantity - 1) }, onPlus = { sheet = s.withQuantity(s.quantity + 1) })
             }
             val location = state.defaultLocation
             if (location == null && state.scanTrade == null) Text("Sync with hearth first: there is no Location yet.", color = MaterialTheme.colorScheme.error)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val trade = state.scanTrade
-                TermButton(if (trade != null) s.tradeLabel else s.addLabel, primary = true, enabled = (trade != null || location != null) && !s.loading && !adding, onClick = {
+                TermButton(if (trade != null) s.tradeLabel else s.addLabel, primary = true, enabled = (trade != null || location != null) && !s.loading && !adding && (state.scanTrade != null || joining != null || s.paidOk), onClick = {
                     adding = true
                     scope.launch {
                         var added = true
                         try {
                             if (trade != null) added = container.collection.addGet(trade, s.draft(""), s.quantity)
-                            else container.collection.add(s.draft(location ?: return@launch), s.quantity)
+                            else container.collection.add(s.draft(location ?: return@launch, joining?.uuid), s.quantity)
                             close()
                         } finally {
                             adding = false
                         }
-                        snackbar.currentSnackbarData?.dismiss()
-                        snackbar.showSnackbar(
+                        // the app's one snackbar: a Lot close's Undo is never hidden under a second one
+                        notifier.sayUnlessPending(short = true, message =
                             if (!added) "That Trade is no longer open"
-                            else "Added ${s.quantity}× ${s.name}" + (if (trade != null) " to the Get side" else "") +
+                            else "Added ${s.quantity}× ${s.name}" + (if (trade != null) " to the Get side" else joining?.let { " to Lot ${it.label}" } ?: "") +
                                 if (s.confirms) "" else " (Unconfirmed)")
                     }
                 })

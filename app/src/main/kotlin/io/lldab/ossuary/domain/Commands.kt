@@ -25,6 +25,9 @@ data class NewCard(
     @SerialName("scryfall_id") val scryfallId: String? = null,
     val set: String? = null,
     val number: String? = null,
+    /** A Cost typed on the Scan sheet, or the open Lot the Card joins; never both. */
+    val cost: Paid? = null,
+    val lot: String? = null,
 )
 
 /** A completed Trade as the phone sends it: the Give side by Card uuid, the Get side as new Cards (ledger._complete_trade). */
@@ -50,6 +53,10 @@ data class DeckSpec(
     val cards: List<DeckLine> = emptyList(),
 )
 
+/** A new Lot as the phone sends it (ledger._open_lot). */
+@Serializable
+data class LotSpec(val uuid: String, val label: String, val amount: Double, val currency: Currency, val on: String)
+
 /** One change, with its own id: hearth applies an id at most once (spec D6). */
 @Serializable
 sealed interface Command {
@@ -71,7 +78,7 @@ sealed interface Command {
     data class Move(override val id: String, val card: String, val location: String) : Command
 
     @Serializable @SerialName("gone")
-    data class Gone(override val id: String, val card: String) : Command
+    data class Gone(override val id: String, val card: String, val sold: Paid? = null) : Command
 
     @Serializable @SerialName("discard")
     data class Discard(override val id: String, val card: String) : Command
@@ -103,9 +110,19 @@ sealed interface Command {
 
     @Serializable @SerialName("delete_deck")
     data class DeleteDeck(override val id: String, val deck: String) : Command
+
+    /** What was paid for a Card; no cost: its Cost becomes unknown. */
+    @Serializable @SerialName("set_cost")
+    data class SetCost(override val id: String, val card: String, val cost: Paid? = null) : Command
+
+    @Serializable @SerialName("open_lot")
+    data class OpenLot(override val id: String, val lot: LotSpec) : Command
+
+    @Serializable @SerialName("close_lot")
+    data class CloseLot(override val id: String, val lot: String) : Command
 }
 
-/** The Card a command is about, or null for a Location, Trade or Deck command. */
+/** The Card a command is about, or null for a Location, Trade, Deck or Lot command. */
 val Command.cardUuid: String?
     get() = when (this) {
         is Command.Add -> card.uuid
@@ -115,7 +132,9 @@ val Command.cardUuid: String?
         is Command.Move -> card
         is Command.Gone -> card
         is Command.Discard -> card
-        is Command.AddLocation, is Command.CompleteTrade, is Command.UndoTrade, is Command.AddDeck, is Command.RefreshDeck, is Command.SetDeck, is Command.DeleteDeck -> null
+        is Command.SetCost -> card
+        is Command.AddLocation, is Command.CompleteTrade, is Command.UndoTrade, is Command.AddDeck, is Command.RefreshDeck, is Command.SetDeck, is Command.DeleteDeck,
+        is Command.OpenLot, is Command.CloseLot -> null
     }
 
 /** hearth's answer to one command: applied | duplicate | refused (with reason) | retry. */

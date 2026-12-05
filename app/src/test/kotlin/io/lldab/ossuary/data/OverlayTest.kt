@@ -7,6 +7,10 @@ import io.lldab.ossuary.domain.Card
 import io.lldab.ossuary.domain.Command
 import io.lldab.ossuary.domain.CompletedTrade
 import io.lldab.ossuary.domain.Condition
+import io.lldab.ossuary.domain.CostSource
+import io.lldab.ossuary.domain.Currency
+import io.lldab.ossuary.domain.LotSpec
+import io.lldab.ossuary.domain.Paid
 import io.lldab.ossuary.domain.Finish
 import io.lldab.ossuary.domain.Location
 import io.lldab.ossuary.domain.NewCard
@@ -205,5 +209,60 @@ class OverlayTest {
         val again = DeckSpec("d1", "Other", Deck.PASTED)
         assertEquals(listOf(mohiam), overlay(snap, listOf(p(Command.AddDeck("k1", again)))).decks)   // hearth's wins
         assertEquals(emptyList<Deck>(), overlay(snapshot, listOf(p(Command.SetDeck("k1", "nope", "X")))).decks)
+    }
+
+    // --- Cost (v0.5) ---
+    private fun newCard(uuid: String, cost: Paid? = null, lot: String? = null) =
+        NewCard(uuid, "Dross Harvester", Status.CONFIRMED, Finish.NONFOIL, Condition.NM, "en", "loc-1", scryfallId = "s2", cost = cost, lot = lot)
+
+    @Test fun aPaidAddShowsItsCostAtOnce() {
+        val c = overlay(snapshot, listOf(p(Command.Add("k1", newCard("c2", Paid(112.36, Currency.SEK, "2026-12-06"))), clb)))
+            .cards.single { it.uuid == "c2" }
+        assertEquals(CostSource.BOUGHT, c.costSource)
+        assertEquals(10.0, c.costEur!!, 0.0)
+        assertEquals(112.36, c.costAmount!!, 0.0)
+        assertEquals(Currency.SEK, c.costCurrency)
+    }
+
+    @Test fun setCostClearItAndSell() {
+        val two = p(Command.SetCost("k1", "c1", Paid(2.5, Currency.EUR, "2026-12-06")))
+        assertEquals(2.5, overlay(snapshot, listOf(two)).cards.single().costEur!!, 0.0)
+        val cleared = overlay(snapshot, listOf(two, p(Command.SetCost("k2", "c1")))).cards.single()
+        assertEquals(CostSource.UNKNOWN, cleared.costSource)
+        assertNull(cleared.costEur)
+        val gone = overlay(snapshot, listOf(p(Command.Gone("k1", "c1", Paid(4.0, Currency.EUR, "2026-12-06"))))).cards.single()
+        assertEquals("2026-12-06T09:00:00", gone.goneAt)
+        assertEquals(4.0, gone.soldEur!!, 0.0)
+    }
+
+    @Test fun aLotGathersCardsAndSplitsWhenItCloses() {
+        val pending = listOf(
+            p(Command.OpenLot("k1", LotSpec("L1", "Play Booster", 6.5, Currency.EUR, "2026-12-06"))),
+            p(Command.Add("k2", newCard("c2", lot = "L1")), clb),   // EUR 0.30
+            p(Command.Add("k3", newCard("c3", lot = "L1"))),        // offline, no Printing: no Price
+        )
+        val before = overlay(snapshot, pending)
+        assertTrue(before.lots.single().open)
+        assertEquals(listOf(CostSource.LOT, CostSource.LOT), before.cards.filter { it.lot == "L1" }.map { it.costSource })
+        assertNull(before.cards.single { it.uuid == "c2" }.costEur)
+        val after = overlay(snapshot, pending + p(Command.CloseLot("k4", "L1")))
+        assertEquals("2026-12-06T09:00:00", after.lots.single().closedAt)
+        assertEquals(listOf(0.3, 6.2), after.cards.filter { it.lot == "L1" }.map { it.costEur })
+        assertEquals(Currency.EUR, after.cards.single { it.uuid == "c3" }.costCurrency)
+    }
+
+    @Test fun closingALotWithoutAnEurAmountStillClosesIt() {
+        val pending = listOf(
+            p(Command.OpenLot("k1", LotSpec("L1", "Play Booster", 65.0, Currency.SEK, "2026-12-06"))),
+            p(Command.Add("k2", newCard("c2", lot = "L1")), clb),
+            p(Command.CloseLot("k3", "L1")),
+        )
+        val v = overlay(snapshot.copy(rates = null), pending)
+        assertNull(v.lots.single().amountEur)
+        assertFalse(v.lots.single().open)
+        val c = v.cards.single { it.uuid == "c2" }
+        assertNull(c.lot)
+        assertEquals(CostSource.UNKNOWN, c.costSource)
+        assertNull(c.costEur)
     }
 }

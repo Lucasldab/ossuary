@@ -27,12 +27,14 @@ enum class Sort(val label: String) {
     SET_NUMBER("Set #"),
 }
 
-/** The Collection's rows: owned Cards only, filtered by the search box and Location, grouped, sorted. Every Unidentified Card is its own row. */
+/** The Location filter's "Sold": Gone Cards with a sale price, in place of owned Cards. */
+const val SOLD = "sold"
+
+/** The Collection's rows: owned Cards only (or, with [SOLD], Gone Cards with a sale price), filtered by the search box and Location, grouped, sorted. Every Unidentified Card is its own row. */
 fun groups(cards: List<Card>, query: String, location: String?, sort: Sort = Sort.PRICE_HIGH): List<Group> {
     val search = parseSearch(query)
     return cards.asSequence()
-        .filter { it.goneAt == null }
-        .filter { location == null || it.location == location }
+        .filter { if (location == SOLD) it.goneAt != null && it.soldEur != null else it.goneAt == null && (location == null || it.location == location) }
         .filter { search.matches(it) }
         .groupBy(::alikeKey)
         .map { (key, cs) -> Group(key, cs) }

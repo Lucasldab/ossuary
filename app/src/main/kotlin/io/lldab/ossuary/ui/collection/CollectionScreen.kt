@@ -40,7 +40,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.lldab.ossuary.data.AppContainer
+import io.lldab.ossuary.domain.Costs
 import io.lldab.ossuary.domain.IdMode
+import io.lldab.ossuary.domain.Location
 import io.lldab.ossuary.domain.Money
 import io.lldab.ossuary.domain.parseSearch
 import io.lldab.ossuary.domain.readId
@@ -73,9 +75,14 @@ fun CollectionScreen(container: AppContainer, initialQuery: String? = null, onOp
     val search = parseSearch(query)
     val waiting = waitingForColours(state.cards, location).takeIf { search.usesTraits && it > 0 }
     val rows = groups(state.cards, query, location, sort)
+    val sold = location == SOLD
     val open = openUuid?.let { groupContaining(state.cards, query, location, it) }
     // The Card is gone (Marked Gone, discarded, unknown): no stale uuid stays saved.
     LaunchedEffect(openUuid, open == null) { if (openUuid != null && open == null) openUuid = null }
+    // A Sold view with nothing left (the last sale price removed by a discard) falls back to every Location.
+    // leave Sold when its last sale price is gone (a discard), not when a search matches nothing
+    val anySold = state.cards.any { it.goneAt != null && it.soldEur != null }
+    LaunchedEffect(sold, anySold, state.loaded) { if (state.loaded && sold && !anySold) location = null }
     if (open != null) {
         BackHandler { openUuid = null }
         Column(Modifier.fillMaxSize()) {
@@ -94,18 +101,23 @@ fun CollectionScreen(container: AppContainer, initialQuery: String? = null, onOp
         val shown = rows.flatMap { it.cards }
         val total = Money.total(shown)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Amount(Money.totalText(total, state.rates), Modifier.alignByBaseline(), MaterialTheme.typography.titleMedium, softWrap = false, maxLines = 1)
+            Amount(if (sold) Money.both(Costs.cents(shown.sumOf { it.soldEur ?: 0.0 }), state.rates) else Money.totalText(total, state.rates),
+                Modifier.alignByBaseline(), MaterialTheme.typography.titleMedium, softWrap = false, maxLines = 1)
             OneLine(
                 listOfNotNull("", counted(shown.size, "Card"), waiting?.let { counted(it, "Card") + " waiting for colours" },
                     state.rates?.let { Money.rateNote(it) }).joinToString(" · "),
                 Modifier.weight(1f).alignByBaseline(), MaterialTheme.typography.labelSmall, OnSurfaceMuted,
             )
         }
+        headerCost(Costs.summary(shown), sold)?.let {
+            OneLine(it, style = MaterialTheme.typography.labelSmall, color = OnSurfaceMuted)
+        }
         // the gear sits in the chip row (36 dp anyway), so it never sets the total's line height
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                LocationMenu(state.locations, location, onSelect = { location = it }, allowAll = true, onNew = { newLocation = true })
+                LocationMenu(state.locations, location, onSelect = { location = it }, allowAll = true, onNew = { newLocation = true },
+                    extras = if (anySold) listOf(Location(SOLD, "Sold")) else emptyList())
                 SortMenu(sort) { sort = it }
                 MenuChip("Decks", onDecks)
             }
@@ -133,10 +145,15 @@ fun CollectionScreen(container: AppContainer, initialQuery: String? = null, onOp
         if (rows.isEmpty()) Text(if (query.isBlank()) "No Cards here yet." else "No Cards match.", Modifier.padding(12.dp), color = OnSurfaceMuted)
         LazyColumn {
             items(rows, key = { it.key }) { g ->
+              if (sold) {
+                val price = Money.parts(Costs.cents(g.cards.sumOf { it.soldEur ?: 0.0 }), false, state.rates)
+                CardRow(groupTitle(g), soldMeta(g), price.eur, price.sek, Modifier)
+              } else {
                 val inTrade = g.cards.count { state.tradeGiving(it.uuid) != null }
                 val price = Money.totalParts(g.total, state.rates)
                 CardRow(groupTitle(g), groupMeta(g) + if (inTrade > 0) " · $inTrade in trade" else "", price.eur, price.sek,
                     Modifier.clickable { openUuid = g.first.uuid })
+              }
             }
         }
     }
