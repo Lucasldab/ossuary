@@ -336,8 +336,9 @@ class CardCollection(
      * Get entries. hearth removes the Trade on undo, so completing the same uuid again is accepted.
      */
     suspend fun reopenTrade(d: TradeDraft) {
-        undoTrade(d.uuid)
+        // the draft first: the Trade screen never sees a moment with neither draft nor Trade (it would go back)
         dao.putTradeDraft(TradeDraftRow.of(d.copy(sentAs = null, refusal = null)))
+        undoTrade(d.uuid)
     }
 
     /**

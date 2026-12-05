@@ -10,6 +10,7 @@ import androidx.compose.foundation.selection.selectable
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.runtime.mutableStateSetOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.semantics.Role
@@ -224,7 +225,11 @@ fun Hairline() {
  * The app's one snackbar with Undo. [scope] must outlive every screen (the activity's): [act] and the undo
  * run there, never in a screen's scope, so leaving the screen cannot cancel either.
  */
-class Notifier(private val host: SnackbarHostState, private val scope: CoroutineScope) {
+class Notifier(
+    private val host: SnackbarHostState,
+    private val scope: CoroutineScope,
+    private val durable: CoroutineScope = scope,
+) {
     /** A plain message, no Undo. */
     fun say(message: String) {
         scope.launch {
@@ -247,19 +252,32 @@ class Notifier(private val host: SnackbarHostState, private val scope: Coroutine
         }
     }
 
+    private val pending = mutableStateSetOf<String>()
+
+    /** True from [deferred] until its [commit] has finished. */
+    fun isPending(key: String): Boolean = key in pending
+
     /**
-     * For what cannot be taken back once sent: shows [message] with Undo first, and runs [commit] only when the
-     * snackbar goes without Undo (timeout or replaced). [finished] runs last either way.
+     * For what cannot be taken back once sent: shows [message] with Undo first, and runs [commit] unless Undo is
+     * tapped (timeout, replaced, or the screen's scope cancelled). The commit runs in [durable], which outlives the
+     * activity. While [key] is pending a second call with it is ignored. [finished] runs after the commit.
      */
-    fun deferred(message: String, finished: () -> Unit = {}, commit: suspend () -> Unit) {
+    fun deferred(key: String, message: String, finished: () -> Unit = {}, commit: suspend () -> Unit) {
+        if (!pending.add(key)) return
         scope.launch {
+            var undo = false
             try {
                 host.currentSnackbarData?.dismiss()
-                if (host.showSnackbar(message, actionLabel = "Undo", duration = SnackbarDuration.Short) != SnackbarResult.ActionPerformed) {
-                    withContext(NonCancellable) { commit() }
-                }
+                undo = host.showSnackbar(message, actionLabel = "Undo", duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed
             } finally {
-                finished()
+                durable.launch {
+                    try {
+                        if (!undo) commit()
+                    } finally {
+                        pending.remove(key)
+                        finished()
+                    }
+                }
             }
         }
     }

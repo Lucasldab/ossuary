@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import io.lldab.ossuary.data.AppContainer
 import io.lldab.ossuary.domain.Condition
+import io.lldab.ossuary.domain.Lot
 import io.lldab.ossuary.domain.Money
 import io.lldab.ossuary.recognize.Corners
 import io.lldab.ossuary.recognize.MlKitTextSource
@@ -56,12 +57,11 @@ import io.lldab.ossuary.ui.CardImage
 import io.lldab.ossuary.ui.ChoiceRow
 import io.lldab.ossuary.ui.LocalNotifier
 import io.lldab.ossuary.ui.LocationMenu
-import io.lldab.ossuary.ui.counted
-import io.lldab.ossuary.domain.Lot
 import io.lldab.ossuary.ui.NewLocationDialog
 import io.lldab.ossuary.ui.OneLine
 import io.lldab.ossuary.ui.SlimField
 import io.lldab.ossuary.ui.Stepper
+import io.lldab.ossuary.ui.counted
 import io.lldab.ossuary.ui.picker.NameSearchField
 import io.lldab.ossuary.ui.picker.PrintingPicker
 import io.lldab.ossuary.ui.theme.Background
@@ -137,12 +137,8 @@ fun ScanScreen(container: AppContainer) {
     // set from the Add tap until the Cards are in: a second tap must not add them twice
     var adding by remember { mutableStateOf(false) }
     // A Lot closes only when its snackbar goes without Undo: the close cannot be taken back once sent.
-    var closing by remember { mutableStateOf<String?>(null) }
-    fun closeLot(lot: Lot) {
-        if (closing != null) return
-        closing = lot.uuid
-        notifier.deferred("Lot ${lot.label} closed: ${counted(state.lotSize(lot.uuid), "Card")}",
-            finished = { closing = null }) { container.collection.closeLot(lot.uuid) }
+    fun closeLot(lot: Lot) = notifier.deferred(lot.uuid, "Closing Lot ${lot.label}: ${counted(state.lotSize(lot.uuid), "Card")}") {
+        container.collection.closeLot(lot.uuid)
     }
     val reading by inView.collectAsState()
     val seenAt by lastSeen.collectAsState()
@@ -194,7 +190,7 @@ fun ScanScreen(container: AppContainer) {
                 }, allowAll = false, onNew = { newLocation = true }, prefix = "to")
             }
             // the Lot line is for the Collection; scans to a Trade's Get side are costed by the Trade
-            if (state.scanTrade == null) LotLine(state, closing = closing != null,
+            if (state.scanTrade == null) LotLine(state, closing = state.openLot?.let { notifier.isPending(it.uuid) } == true,
                 onOpen = { label, cost ->
                     scope.launch {
                         if (container.collection.openLot(label, cost) == null) snackbar.showSnackbar("Close the open Lot first")
@@ -284,7 +280,7 @@ fun ScanScreen(container: AppContainer) {
             if (location == null && state.scanTrade == null) Text("Sync with hearth first: there is no Location yet.", color = MaterialTheme.colorScheme.error)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val trade = state.scanTrade
-                TermButton(if (trade != null) s.tradeLabel else s.addLabel, primary = true, enabled = (trade != null || location != null) && !s.loading && !adding && s.paidOk, onClick = {
+                TermButton(if (trade != null) s.tradeLabel else s.addLabel, primary = true, enabled = (trade != null || location != null) && !s.loading && !adding && (state.scanTrade != null || state.openLot != null || s.paidOk), onClick = {
                     adding = true
                     scope.launch {
                         var added = true
