@@ -21,11 +21,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.Role
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -54,7 +55,6 @@ import io.lldab.ossuary.ui.theme.Violet
 import io.lldab.ossuary.ui.LocationMenu
 import io.lldab.ossuary.ui.counted
 import io.lldab.ossuary.ui.NewLocationDialog
-import io.lldab.ossuary.ui.tappable
 import io.lldab.ossuary.ui.theme.OnSurfaceMuted
 import kotlinx.coroutines.launch
 
@@ -100,27 +100,34 @@ fun CollectionScreen(container: AppContainer, initialQuery: String? = null, onOp
                     state.rates?.let { Money.rateNote(it) }).joinToString(" · "),
                 Modifier.weight(1f).alignByBaseline(), MaterialTheme.typography.labelSmall, OnSurfaceMuted,
             )
-            IconButton(onClick = onOpenSettings, Modifier.size(36.dp)) { Icon(Icons.Filled.Settings, contentDescription = "Settings") }
         }
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            LocationMenu(state.locations, location, onSelect = { location = it }, allowAll = true, onNew = { newLocation = true })
-            SortMenu(sort) { sort = it }
-            MenuChip("Decks", onDecks)
+        // the gear sits in the chip row (36 dp anyway), so it never sets the total's line height
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                LocationMenu(state.locations, location, onSelect = { location = it }, allowAll = true, onNew = { newLocation = true })
+                SortMenu(sort) { sort = it }
+                MenuChip("Decks", onDecks)
+            }
+            IconButton(onClick = onOpenSettings, Modifier.size(40.dp)) { Icon(Icons.Filled.Settings, contentDescription = "Settings") }
         }
-        SlimField(query, { query = it }, "Search: name, t:, id<=, s:", Modifier.fillMaxWidth().padding(top = 6.dp), prompt = "› ")
+        SlimField(query, { query = it }, "Search: name, t:, id<=, s:", Modifier.fillMaxWidth().padding(top = 2.dp), prompt = "› ")
         unknownText(search)?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = OnSurfaceMuted) }
         val choice = readId(query)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically) {
             for (letter in "WUBRGC") TextToggle(
                 letter.toString(), choice?.letters?.contains(letter) == true,
-                { query = writeId(query, toggleId(choice, letter, idMode)) },
+                { query = writeId(query, toggleId(choice, letter, idMode)) }, minHeight = 32.dp,
             )
-            TextButton(onClick = {
-                if (choice != null) query = writeId(query, choice.copy(mode = choice.mode.next())) else idMode = idMode.next()
-            }, Modifier.height(32.dp), contentPadding = PaddingValues(horizontal = 8.dp)) {
-                OneLine((choice?.mode ?: idMode).label, style = MaterialTheme.typography.labelMedium, color = Violet)
+            // never truncated: no fixed width, no wrapping; the row scrolls instead
+            Box(
+                Modifier.heightIn(min = 32.dp).clickable(role = Role.Button, onClick = {
+                    if (choice != null) query = writeId(query, choice.copy(mode = choice.mode.next())) else idMode = idMode.next()
+                }).padding(horizontal = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text((choice?.mode ?: idMode).label, style = MaterialTheme.typography.labelMedium, color = Violet, softWrap = false, maxLines = 1)
             }
         }
         if (rows.isEmpty()) Text(if (query.isBlank()) "No Cards here yet." else "No Cards match.", Modifier.padding(12.dp), color = OnSurfaceMuted)
@@ -129,7 +136,7 @@ fun CollectionScreen(container: AppContainer, initialQuery: String? = null, onOp
                 val inTrade = g.cards.count { state.tradeGiving(it.uuid) != null }
                 val price = Money.totalParts(g.total, state.rates)
                 CardRow(groupTitle(g), groupMeta(g) + if (inTrade > 0) " · $inTrade in trade" else "", price.eur, price.sek,
-                    Modifier.tappable { openUuid = g.first.uuid })
+                    Modifier.clickable { openUuid = g.first.uuid })
             }
         }
     }

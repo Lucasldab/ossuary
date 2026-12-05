@@ -13,7 +13,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -48,11 +47,10 @@ fun DeckScreen(container: AppContainer, uuid: String, onFind: (String) -> Unit, 
     val notifier = LocalNotifier.current
     BackHandler(onBack = onBack)
     val deck = state.deck(uuid)
-    var seen by remember(uuid) { mutableStateOf(false) }
-    if (deck != null) seen = true
     var settings by remember(uuid) { mutableStateOf(false) }
     if (deck == null) {
-        if (seen) LaunchedEffect(uuid) { onBack() }
+        // deleted, or never there (a restored route): once the database is read, go back
+        if (state.loaded) LaunchedEffect(uuid) { onBack() }
         else Column(Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
             TermButton("← Decks", onBack)
             Text("Opening the Deck…", color = OnSurfaceMuted)
@@ -80,8 +78,7 @@ fun DeckScreen(container: AppContainer, uuid: String, onFind: (String) -> Unit, 
                 findQuery(deck)?.let { q -> TermButton("Find in Collection", { onFind(q) }) }
                 TermButton("Settings", { settings = true })
                 TermButton("Delete Deck", onClick = {
-                    scope.launch { container.collection.deleteDeck(uuid) }
-                    notifier?.undoable("Deck deleted") { container.collection.restoreDeck(deck) }
+                    notifier.undoable("Deck deleted", act = { container.collection.deleteDeck(uuid); true }) { container.collection.restoreDeck(deck) }
                 })
             }
         }
@@ -89,6 +86,7 @@ fun DeckScreen(container: AppContainer, uuid: String, onFind: (String) -> Unit, 
             item {
                 Column(Modifier.padding(top = 12.dp, start = 6.dp)) {
                     OneLine(missingHeader(c, rates), style = MaterialTheme.typography.titleSmall)
+                    missingUnpricedText(c)?.let { OneLine(it, style = small, color = OnSurfaceMuted) }
                     rates?.let { OneLine(Money.rateNote(it), style = small, color = OnSurfaceMuted) }
                 }
             }
@@ -99,11 +97,11 @@ fun DeckScreen(container: AppContainer, uuid: String, onFind: (String) -> Unit, 
         }
         if (c.owned.isNotEmpty()) {
             item { OneLine("Owned", Modifier.padding(top = 12.dp, start = 6.dp), MaterialTheme.typography.titleSmall) }
-            items(c.owned, key = { "o:" + it.name }) { CardRow(ownedText(it), "", "", null) }
+            items(c.owned, key = { "o:" + it.name }) { CardRow(wantedTitle(it.name, it.wanted), ownedMeta(it), "", null) }
         }
         if (c.shared.isNotEmpty()) {
             item { OneLine("Shared", Modifier.padding(top = 12.dp, start = 6.dp), MaterialTheme.typography.titleSmall) }
-            items(c.shared, key = { "s:" + it.name }) { CardRow(sharedText(it), "", "", null) }
+            items(c.shared, key = { "s:" + it.name }) { CardRow(wantedTitle(it.name, it.wanted), sharedMeta(it), "", null) }
         }
         if (c.notCardNames.isNotEmpty()) {
             item { OneLine("Not a Card name", Modifier.padding(top = 12.dp, start = 6.dp), MaterialTheme.typography.titleSmall) }
@@ -126,16 +124,19 @@ fun DeckScreen(container: AppContainer, uuid: String, onFind: (String) -> Unit, 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SlimField(name, { name = it }, "Name", Modifier.padding(top = 4.dp), isError = name.isBlank())
                     DeckLocationMenu(state.locations, location) { location = it }
-                    Row(verticalAlignment = Alignment.CenterVertically) { TextToggle("count basic lands", basics, { basics = !basics }) }
+                    TextToggle("count basic lands", basics, { basics = !basics }, Modifier.align(Alignment.Start))
                 }
             },
             confirmButton = {
-                TextButton(enabled = name.isNotBlank(), onClick = {
-                    scope.launch { container.collection.setDeck(uuid, name, location, basics) }
+                TermButton("Save", primary = true, enabled = name.isNotBlank(), onClick = {
+                    // nothing changed: no command
+                    if (name.trim() != deck.name || location != deck.location || basics != deck.basicLands) {
+                        scope.launch { container.collection.setDeck(uuid, name, location, basics) }
+                    }
                     settings = false
-                }) { Text("Save") }
+                })
             },
-            dismissButton = { TextButton(onClick = { settings = false }) { Text("Cancel") } },
+            dismissButton = { TermButton("Cancel", { settings = false }) },
         )
     }
 }

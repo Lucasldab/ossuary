@@ -1,6 +1,7 @@
 package io.lldab.ossuary.ui.decks
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -30,13 +31,11 @@ import io.lldab.ossuary.domain.Location
 import io.lldab.ossuary.domain.archidektId
 import io.lldab.ossuary.domain.coverage
 import io.lldab.ossuary.domain.parseDeckList
-import io.lldab.ossuary.ui.Hairline
+import io.lldab.ossuary.ui.CardRow
 import io.lldab.ossuary.ui.LocationMenu
-import io.lldab.ossuary.ui.OneLine
 import io.lldab.ossuary.ui.SlimField
 import io.lldab.ossuary.ui.TermButton
 import io.lldab.ossuary.ui.TextToggle
-import io.lldab.ossuary.ui.tappable
 import io.lldab.ossuary.ui.theme.OnSurfaceMuted
 import kotlinx.coroutines.launch
 
@@ -55,13 +54,16 @@ fun DecksScreen(container: AppContainer, onOpen: (String) -> Unit, onBack: () ->
         var basics by rememberSaveable { mutableStateOf(false) }
         val id = archidektId(text)
         val lines = remember(text) { if (id == null) parseDeckList(text) else emptyList() }
-        val ready = if (id != null) true else name.isNotBlank() && lines.isNotEmpty()
+        val badLink = id == null && text.contains("archidekt.com", ignoreCase = true)
+        val ready = if (id != null) true else !badLink && name.isNotBlank() && lines.isNotEmpty()
+        var busy by remember { mutableStateOf(false) }
         Column(Modifier.fillMaxSize().padding(horizontal = 8.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             TermButton("← Decks", { adding = false })
             SlimField(text, { text = it }, "Archidekt link or deck id, or paste a list", Modifier.fillMaxWidth(), singleLine = false, prompt = "› ")
             val hint = when {
                 text.isBlank() -> null
                 id != null -> "Archidekt deck $id"
+                badLink -> "Not an Archidekt link or deck id"
                 else -> listPreview(lines)
             }
             hint?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = OnSurfaceMuted) }
@@ -70,7 +72,9 @@ fun DecksScreen(container: AppContainer, onOpen: (String) -> Unit, onBack: () ->
                 DeckLocationMenu(state.locations, location) { location = it }
                 TextToggle("count basic lands", basics, { basics = !basics })
             }
-            TermButton("Add", primary = true, enabled = ready, onClick = {
+            TermButton("Add", primary = true, enabled = ready && !busy, onClick = {
+                if (busy) return@TermButton
+                busy = true   // a second tap while the first is saving would make a second Deck
                 scope.launch {
                     val uuid = if (id != null) container.collection.addDeck(name, Deck.ARCHIDEKT + id, location, basics)
                     else container.collection.addDeck(name, Deck.PASTED, location, basics, lines)
@@ -91,8 +95,8 @@ fun DecksScreen(container: AppContainer, onOpen: (String) -> Unit, onBack: () ->
         LazyColumn {
             items(state.decks.sortedBy { it.name.lowercase() }, key = { it.uuid }) { d ->
                 val c = remember(d, state.decks, state.cards) { coverage(d, state.decks, state.cards) { state.locationName(it) } }
-                OneLine(deckSummary(d, c, state.rates), Modifier.tappable { onOpen(d.uuid) })
-                Hairline()
+                val row = deckRow(d, c, state.rates)
+                CardRow(row.title, row.meta, row.eur, row.sek, Modifier.clickable { onOpen(d.uuid) })
             }
         }
     }

@@ -18,12 +18,19 @@ private fun times(n: Int): String = if (n > 1) "$n× " else ""
 fun coverageText(c: Coverage, rates: Rates?): String =
     "${c.have}/${c.want}" + if (c.missing.isEmpty()) "" else " · missing ≈${Money.both(c.missingEur, rates)}"
 
-/** The Decks list row: "Mohiam: 92/100 · missing ≈€14.20 · 160 kr". */
-fun deckSummary(d: Deck, c: Coverage, rates: Rates?): String = d.name + ": " + when {
-    d.cards.isNotEmpty() -> coverageText(c, rates)
-    d.pending -> "waiting for hearth"
-    d.readError != null -> d.readError
-    else -> "not read yet"
+/** One Decks list row as a two-line card row: name; coverage; the missing amounts on the right. */
+data class DeckRowText(val title: String, val meta: String, val eur: String, val sek: String?)
+
+/** "Mohiam" / "92/100" / "≈€14.20" and "160 kr"; a Deck without a list says why on the second line. */
+fun deckRow(d: Deck, c: Coverage, rates: Rates?): DeckRowText = when {
+    d.cards.isNotEmpty() -> {
+        val missing = c.missing.isNotEmpty()
+        DeckRowText(d.name, "${c.have}/${c.want}", if (missing) "≈" + Money.eur(c.missingEur) else "",
+            if (missing) rates?.let { Money.sek(c.missingEur, it) } else null)
+    }
+    d.pending -> DeckRowText(d.name, "waiting for hearth", "", null)
+    d.readError != null -> DeckRowText(d.name, d.readError, "", null)
+    else -> DeckRowText(d.name, "not read yet", "", null)
 }
 
 fun sourceText(d: Deck): String {
@@ -35,17 +42,23 @@ fun sourceText(d: Deck): String {
 fun errorText(d: Deck): String? = d.readError?.let { e -> "Last read failed: $e" + (d.readAt?.let { " · list from ${Money.day(it)}" } ?: "") }
 
 fun missingHeader(c: Coverage, rates: Rates?): String =
-    listOfNotNull("Missing", counted(c.missing.sumOf { it.short }, "Card"), "≈" + Money.both(c.missingEur, rates),
-        c.missingUnpriced.takeIf { it > 0 }?.let { "$it without a Price" }).joinToString(" · ")
+    listOf("Missing", counted(c.missing.sumOf { it.short }, "Card"), "≈" + Money.both(c.missingEur, rates)).joinToString(" · ")
+
+/** The second line under [missingHeader], or null when every missing name has a Price. */
+fun missingUnpricedText(c: Coverage): String? = c.missingUnpriced.takeIf { it > 0 }?.let { "$it without a Price" }
 
 fun missingText(r: MissingRow): String = times(r.short) + r.name + if (r.owned > 0) " (${r.owned} of ${r.wanted} owned)" else ""
 
 fun missingPrice(r: MissingRow, rates: Rates?): String = r.costEur?.let { "≈" + Money.both(it, rates) } ?: "no price"
 
-fun ownedText(r: OwnedRow): String =
-    times(r.wanted) + r.name + " · " + (if (r.elsewhere) "elsewhere: " else "") + r.places.joinToString(" · ") { "${it.name} ${it.count}" }
+/** `2× Lightning Bolt`: the title line of an owned or shared row. */
+fun wantedTitle(name: String, wanted: Int): String = times(wanted) + name
 
-fun sharedText(r: SharedRow): String = "${r.name} · ${r.owned} owned, ${r.wantedAll} wanted (also ${r.others.joinToString(", ")})"
+/** `Deckbox 1 · Trade binder 1`, `elsewhere: …` when the Cards are not in the Deck's Location. */
+fun ownedMeta(r: OwnedRow): String = (if (r.elsewhere) "elsewhere: " else "") + r.places.joinToString(" · ") { "${it.name} ${it.count}" }
+
+/** `1 owned, 2 wanted (also Zevlor)`. */
+fun sharedMeta(r: SharedRow): String = "${r.owned} owned, ${r.wantedAll} wanted (also ${r.others.joinToString(", ")})"
 
 /** Under the pasted list: "62 Cards · 1 commander · 2 sideboard". */
 fun listPreview(lines: List<DeckLine>): String {

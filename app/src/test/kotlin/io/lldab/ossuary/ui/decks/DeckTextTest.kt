@@ -19,18 +19,15 @@ class DeckTextTest {
         Coverage(have, want, missing, emptyList(), emptyList(), emptyList(), basics)
     private val mohiam = Deck("d1", "Mohiam", "archidekt:28713714", readAt = "2026-12-05T17:30:00", cards = listOf(DeckLine("Sol Ring")))
 
-    @Test fun summary() {
+    @Test fun deckRows() {
         val c = cov(92, 100, listOf(MissingRow("Opt", 8, 0, 1.775)))
-        assertEquals("Mohiam: 92/100 · missing ≈€14.20 · 160 kr", deckSummary(mohiam, c, rates))
-        assertEquals("Mohiam: 92/100 · missing ≈€14.20", deckSummary(mohiam, c, null))
-        assertEquals("Mohiam: 100/100", deckSummary(mohiam, cov(100, 100), rates))
-    }
-
-    @Test fun aDeckWithoutAList() {
-        assertEquals("Archidekt 5: waiting for hearth", deckSummary(Deck("d", "Archidekt 5", "archidekt:5", pending = true), cov(0, 0), rates))
-        assertEquals("Archidekt 5: Archidekt has no public deck 5",
-            deckSummary(Deck("d", "Archidekt 5", "archidekt:5", readError = "Archidekt has no public deck 5"), cov(0, 0), rates))
-        assertEquals("X: not read yet", deckSummary(Deck("d", "X", "archidekt:5"), cov(0, 0), rates))
+        assertEquals(DeckRowText("Mohiam", "92/100", "≈€14.20", "160 kr"), deckRow(mohiam, c, rates))
+        assertEquals(DeckRowText("Mohiam", "92/100", "≈€14.20", null), deckRow(mohiam, c, null))
+        assertEquals(DeckRowText("Mohiam", "100/100", "", null), deckRow(mohiam, cov(100, 100), rates))
+        assertEquals(DeckRowText("Archidekt 5", "waiting for hearth", "", null), deckRow(Deck("d", "Archidekt 5", "archidekt:5", pending = true), cov(0, 0), rates))
+        assertEquals(DeckRowText("Archidekt 5", "Archidekt has no public deck 5", "", null),
+            deckRow(Deck("d", "Archidekt 5", "archidekt:5", readError = "Archidekt has no public deck 5"), cov(0, 0), rates))
+        assertEquals(DeckRowText("X", "not read yet", "", null), deckRow(Deck("d", "X", "archidekt:5"), cov(0, 0), rates))
     }
 
     @Test fun sourceAndError() {
@@ -50,16 +47,21 @@ class DeckTextTest {
         assertEquals("≈€1.60 · 18 kr", missingPrice(MissingRow("Lightning Bolt", 4, 2, 0.8), rates))
         assertEquals("no price", missingPrice(MissingRow("Opt", 1, 0, null), rates))
         val places = listOf(Place("box", "Deckbox", 1), Place("binder", "Trade binder", 1))
-        assertEquals("2× Lightning Bolt · Deckbox 1 · Trade binder 1", ownedText(OwnedRow("Lightning Bolt", 2, 2, places, elsewhere = false)))
-        assertEquals("Opt · elsewhere: Trade binder 1", ownedText(OwnedRow("Opt", 1, 1, places.drop(1), elsewhere = true)))
-        assertEquals("Sol Ring · 1 owned, 2 wanted (also Zevlor)", sharedText(SharedRow("Sol Ring", 1, 1, 2, listOf("Zevlor"), places.take(1))))
-        assertEquals("Sol Ring · 1 owned, 3 wanted (also Zevlor, Mind Powers)",
-            sharedText(SharedRow("Sol Ring", 1, 1, 3, listOf("Zevlor", "Mind Powers"), places.take(1))))
+        assertEquals("2× Lightning Bolt", wantedTitle("Lightning Bolt", 2))
+        assertEquals("Opt", wantedTitle("Opt", 1))
+        assertEquals("Deckbox 1 · Trade binder 1", ownedMeta(OwnedRow("Lightning Bolt", 2, 2, places, elsewhere = false)))
+        assertEquals("elsewhere: Trade binder 1", ownedMeta(OwnedRow("Opt", 1, 1, places.drop(1), elsewhere = true)))
+        assertEquals("1 owned, 2 wanted (also Zevlor)", sharedMeta(SharedRow("Sol Ring", 1, 1, 2, listOf("Zevlor"), places.take(1))))
+        assertEquals("1 owned, 3 wanted (also Zevlor, Mind Powers)",
+            sharedMeta(SharedRow("Sol Ring", 1, 1, 3, listOf("Zevlor", "Mind Powers"), places.take(1))))
     }
 
     @Test fun missingHeaderSaysWhatHasNoPrice() {
         assertEquals("Missing · 10 Cards · ≈€14.20 · 160 kr", missingHeader(cov(0, 10, listOf(MissingRow("Opt", 8, 0, 1.775), MissingRow("Sol Ring", 2, 0, 0.0))), rates))
-        assertEquals("Missing · 1 Card · ≈€0.00 · 0 kr · 1 without a Price", missingHeader(cov(0, 1, listOf(MissingRow("Opt", 1, 0, null))), rates))
+        val unpriced = cov(0, 1, listOf(MissingRow("Opt", 1, 0, null)))
+        assertEquals("Missing · 1 Card · ≈€0.00 · 0 kr", missingHeader(unpriced, rates))
+        assertEquals("1 without a Price", missingUnpricedText(unpriced))
+        assertNull(missingUnpricedText(cov(0, 1, listOf(MissingRow("Opt", 1, 0, 0.5)))))
     }
 
     @Test fun preview() {
