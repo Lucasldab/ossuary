@@ -3,6 +3,8 @@ package io.lldab.ossuary.data
 import io.lldab.ossuary.domain.CatalogAnswer
 import io.lldab.ossuary.domain.Command
 import io.lldab.ossuary.domain.CommandResult
+import io.lldab.ossuary.domain.Finish
+import io.lldab.ossuary.domain.PriceDay
 import io.lldab.ossuary.domain.Printing
 import io.lldab.ossuary.domain.Snapshot
 import java.io.IOException
@@ -26,4 +28,7 @@ interface Hearth {
 
     /** One Printing, or null when hearth has none at that set and number. */
     suspend fun printing(set: String, number: String): Printing?
+
+    /** The last [days] days of one Card's EUR Price, oldest first. */
+    suspend fun prices(scryfallId: String, finish: Finish, days: Int): List<PriceDay>
 }

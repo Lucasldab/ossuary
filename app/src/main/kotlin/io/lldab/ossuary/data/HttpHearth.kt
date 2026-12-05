@@ -4,7 +4,9 @@ import io.lldab.ossuary.domain.CatalogAnswer
 import io.lldab.ossuary.domain.Command
 import io.lldab.ossuary.domain.CommandResult
 import io.lldab.ossuary.domain.CommandsAnswer
+import io.lldab.ossuary.domain.Finish
 import io.lldab.ossuary.domain.OssuaryJson
+import io.lldab.ossuary.domain.PriceDay
 import io.lldab.ossuary.domain.Printing
 import io.lldab.ossuary.domain.Snapshot
 import kotlinx.coroutines.Dispatchers
@@ -14,7 +16,10 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Call
@@ -79,6 +84,15 @@ class HttpHearth(
         if (e.code == 404) null else throw e
     }
 
+    override suspend fun prices(scryfallId: String, finish: Finish, days: Int): List<PriceDay> {
+        val finishKey = OssuaryJson.encodeToJsonElement(Finish.serializer(), finish).jsonPrimitive.content
+        val answer = get(url("api", "prices", scryfallId, finishKey) { addQueryParameter("days", days.toString()) }, PricesAnswer.serializer())
+        return answer.days.map { d ->
+            PriceDay(d.getOrNull(0)?.jsonPrimitive?.content ?: throw HearthException(null, "hearth answered something unreadable"),
+                d.getOrNull(1)?.jsonPrimitive?.doubleOrNull ?: throw HearthException(null, "hearth answered something unreadable"))
+        }
+    }
+
     private fun url(vararg segments: String, query: HttpUrl.Builder.() -> Unit = {}): HttpUrl {
         val base = settings().serverUrl.trim().trimEnd('/').toHttpUrlOrNull()
             ?: throw HearthException(null, NO_ADDRESS, noAddress = true)
@@ -127,3 +141,7 @@ class HttpHearth(
         const val NO_ADDRESS = "Set hearth's address in Settings"
     }
 }
+
+/** hearth's `{"days": [["2026-12-05", 2.81], …]}`. */
+@Serializable
+private class PricesAnswer(val days: List<List<JsonElement>>)

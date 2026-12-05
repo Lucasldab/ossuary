@@ -176,4 +176,11 @@ class HttpHearthTest {
         assertNull(other.takeRequest().getHeader("Authorization"))
         other.shutdown()
     }
+
+    @Test fun pricesAsksForTheFinishAndDecodesDays() = runTest {
+        answer(200, """{"days": [["2026-12-04", 2.0], ["2026-12-05", 2.5]]}""")
+        val got = hearth.prices("d1", Finish.FOIL, 365)
+        assertEquals("/api/prices/d1/foil?days=365", server.takeRequest().path)
+        assertEquals(listOf(io.lldab.ossuary.domain.PriceDay("2026-12-04", 2.0), io.lldab.ossuary.domain.PriceDay("2026-12-05", 2.5)), got)
+    }
 }

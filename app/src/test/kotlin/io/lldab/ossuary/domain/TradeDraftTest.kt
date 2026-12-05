@@ -36,10 +36,10 @@ class TradeDraftTest {
     @Test fun aRemovedGetLineComesBackWhereItWas() {
         val a = entry("e1", opt); val b = entry("e2", opt); val c = entry("e3", opt)
         val d = empty.withGet(a).withGet(b).withGet(c)
-        val back = d.withoutGet("e2").withGetAt(b, 1)
+        val back = d.withoutGet("e2").withGetBack(b, 1)
         assertEquals(listOf("e1", "e2", "e3"), back.get.map { it.id })
-        assertEquals(back, back.withGetAt(b, 0))
-        assertEquals(listOf("e1", "e3", "e2"), d.withoutGet("e2").withGetAt(b, 99).get.map { it.id })
+        assertEquals(back, back.withGetBack(b, 0))
+        assertEquals(listOf("e1", "e3", "e2"), d.withoutGet("e2").withGetBack(b, 99).get.map { it.id })
     }
 
     @Test fun changingTheSidesClearsAnOldRefusal() {
