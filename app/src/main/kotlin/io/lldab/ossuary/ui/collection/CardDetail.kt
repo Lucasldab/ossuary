@@ -109,8 +109,11 @@ fun CardDetail(container: AppContainer, card: Card) {
             onDismissRequest = { ask = null },
             title = { Text(if (a == Ask.GONE) "Mark Gone?" else "Discard?") },
             text = {
-                Text(if (a == Ask.GONE) "The Card left the Collection (traded, sold, given away). It stays in history."
-                else "Delete this Card as if it never was: for a wrong scan or a duplicate.")
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(if (a == Ask.GONE) "The Card left the Collection (traded, sold, given away). It stays in history."
+                    else "Delete this Card as if it never was: for a wrong scan or a duplicate.")
+                    if (giving != null) Text("This Card is on the Give side of ${giving.label}: completing that Trade will be refused.")
+                }
             },
             confirmButton = {
                 TextButton(onClick = {

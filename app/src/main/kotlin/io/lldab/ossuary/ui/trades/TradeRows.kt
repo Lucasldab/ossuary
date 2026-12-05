@@ -80,3 +80,7 @@ fun cardLine(c: Card): String = listOfNotNull(
     c.condition.name,
     c.lang.uppercase().takeIf { c.lang != "en" },
 ).joinToString(" · ")
+
+/** "Trade binder" or "Trade binder, Deck box": the Locations of [cards], in the order they first appear. */
+fun locationNames(cards: List<Card>, state: CollectionState): String =
+    cards.map { state.locationName(it.location) ?: "an unknown Location" }.distinct().joinToString(", ")

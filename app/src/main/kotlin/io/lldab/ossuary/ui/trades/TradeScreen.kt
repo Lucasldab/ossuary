@@ -1,6 +1,7 @@
 package io.lldab.ossuary.ui.trades
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -95,6 +96,7 @@ private fun OpenView(container: AppContainer, state: CollectionState, d: TradeDr
     val scope = rememberCoroutineScope()
     var picking by remember { mutableStateOf(false) }
     var ask by remember { mutableStateOf<Ask?>(null) }
+    var sheet by remember { mutableStateOf<String?>(null) }
     val totals = d.totals(state.cards, state.rates)
     fun edit(change: (TradeDraft) -> TradeDraft) { scope.launch { container.collection.editTrade(d.uuid, change) } }
 
@@ -113,12 +115,16 @@ private fun OpenView(container: AppContainer, state: CollectionState, d: TradeDr
                 label = { Text("Note") }, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp))
         }
         item { SideHeader("Give side", totals.give, state.rates) }
-        items(d.give, key = { "give-$it" }) { u ->
-            val c = state.card(u)
+        items(giveRows(d, state), key = { it.key }) { row ->
+            val first = row.cards.firstOrNull()
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(c?.let(::cardLine) ?: "A Card no longer in the Collection", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                Amount(c?.let { Money.cardPrice(it, state.rates) } ?: "no price", style = MaterialTheme.typography.bodySmall)
-                if (d.open) TextButton(onClick = { edit { it.withoutGive(u) } }) { Text("×") }
+                Text(first?.let { "${row.cards.size}× " + cardLine(it) } ?: "A Card no longer in the Collection",
+                    Modifier.weight(1f).then(if (d.open && first != null) Modifier.clickable { sheet = "give:${row.key}" } else Modifier),
+                    style = MaterialTheme.typography.bodySmall)
+                Amount(if (first != null) Money.totalText(Money.total(row.cards), state.rates) else "no price", style = MaterialTheme.typography.bodySmall)
+                if (d.open) TextButton(onClick = {
+                    edit { t -> row.missing?.let { t.withoutGive(it) } ?: row.cards.fold(t) { acc, c -> acc.withoutGive(c.uuid) } }
+                }) { Text("×") }
             }
         }
         item {
@@ -130,10 +136,8 @@ private fun OpenView(container: AppContainer, state: CollectionState, d: TradeDr
         item { SideHeader("Get side", totals.get, state.rates) }
         items(d.get, key = { it.id }) { e ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                val what = listOfNotNull("${e.quantity}× ${e.draft.printing?.name ?: e.draft.name}",
-                    e.draft.printing?.let { "${it.set.uppercase()} #${it.number}" },
-                    "Unconfirmed".takeIf { e.draft.status != io.lldab.ossuary.domain.Status.CONFIRMED }).joinToString(" · ")
-                Text(what, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                Text(getLineText(e), Modifier.weight(1f).then(if (d.open) Modifier.clickable { sheet = "get:${e.id}" } else Modifier),
+                    style = MaterialTheme.typography.bodySmall)
                 Amount(e.price(state.rates)?.let { (if (it.approx) "≈" else "") + Money.both(it.eur * e.quantity, state.rates) } ?: "no price",
                     style = MaterialTheme.typography.bodySmall)
                 if (d.open) TextButton(onClick = { edit { it.withoutGet(e.id) } }) { Text("×") }
@@ -156,6 +160,12 @@ private fun OpenView(container: AppContainer, state: CollectionState, d: TradeDr
                 OutlinedButton(enabled = d.open, onClick = { ask = Ask.DELETE }) { Text("Delete Trade") }
             }
         }
+    }
+
+    sheet?.let { s ->
+        if (s.startsWith("give:")) {
+            giveRows(d, state).find { it.key == s.removePrefix("give:") }?.let { GiveSheet(container, d, it) { sheet = null } } ?: run { sheet = null }
+        } else d.get.find { it.id == s.removePrefix("get:") }?.let { GetSheet(container, d, it) { sheet = null } } ?: run { sheet = null }
     }
 
     if (picking) GivePicker(state, d.uuid, onPick = { c -> picking = false; scope.launch { container.collection.give(d.uuid, c) } }, onDismiss = { picking = false })
