@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -42,12 +43,10 @@ fun TradesScreen(container: AppContainer, onOpen: (String) -> Unit) {
         if (rows.isEmpty()) Text("No Trades yet.", Modifier.padding(12.dp), color = OnSurfaceMuted)
         LazyColumn {
             items(rows, key = { it.uuid }) { r ->
-                Row(Modifier.tappable { onOpen(r.uuid) }, horizontalArrangement = Arrangement.SpaceBetween) {
-                    Column(Modifier.weight(1f)) {
-                        OneLine(r.label, style = MaterialTheme.typography.bodyMedium)
-                        OneLine(r.detail, style = MaterialTheme.typography.labelSmall, color = OnSurfaceMuted)
-                    }
-                    Amount(r.difference, Modifier.padding(start = 8.dp), MaterialTheme.typography.bodySmall)
+                Column(Modifier.fillMaxWidth().tappable { onOpen(r.uuid) }) {
+                    OneLine(r.label, style = MaterialTheme.typography.bodyMedium)
+                    Amount(r.difference, style = MaterialTheme.typography.bodySmall, softWrap = false, maxLines = 1)
+                    OneLine(r.detail, style = MaterialTheme.typography.labelSmall, color = OnSurfaceMuted)
                 }
                 Hairline()
             }

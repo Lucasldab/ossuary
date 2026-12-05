@@ -49,6 +49,11 @@ class TradeRowsTest {
         assertEquals("completed 5 Dec", rows[2].detail)
     }
 
+    @Test fun withoutRatesTheListSaysNoRatesYet() {
+        val cash = open.copy(giveCashSek = 20)
+        assertEquals("no rates yet", tradeRows(state.copy(rates = null, drafts = listOf(cash), trades = emptyList())).single().difference)
+    }
+
     @Test fun aSentTradeNotYetShownAsCompletedStillAppears() {
         val rows = tradeRows(state.copy(trades = listOf(done)))
         assertEquals("waiting for hearth", rows.single { it.uuid == "t3" }.detail)

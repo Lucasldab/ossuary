@@ -39,6 +39,9 @@ data class TradeTotals(val give: SideTotal, val get: SideTotal, val differenceEu
         val amount = Money.both(abs(d), rates)
         return if (d > 0) "${prefix}You get $amount more" else "${prefix}You give $amount more"
     }
+
+    /** [differenceText] for a list row: the missing-rates message is shortened. */
+    fun listText(rates: Rates?): String = if (differenceEur == null) "no rates yet" else differenceText(rates)
 }
 
 /** "€1.36 · 15 kr + 20 kr": a side's Cards, then its cash when there is some. */

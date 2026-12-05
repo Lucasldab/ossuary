@@ -22,11 +22,11 @@ fun tradeRows(state: CollectionState): List<TradeRow> {
     val drafts = state.drafts.filter { it.uuid !in completed }.map { d ->
         val t = d.totals(state.cards, state.rates)
         val detail = if (d.open) "open · Give side ${counted(t.give.count, "Card")} · Get side ${counted(t.get.count, "Card")}" else "waiting for hearth"
-        TradeRow(d.uuid, d.label, detail, t.differenceText(state.rates))
+        TradeRow(d.uuid, d.label, detail, t.listText(state.rates))
     }
     val done = state.trades.map { t ->
         TradeRow(t.uuid, t.label, "completed ${Money.day(t.completedAt)}" + if (t.pending) " · waiting for hearth" else "",
-            t.totals(state.rates, state.cards).differenceText(state.rates))
+            t.totals(state.rates, state.cards).listText(state.rates))
     }
     return drafts + done
 }
