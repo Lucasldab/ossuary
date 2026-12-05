@@ -191,7 +191,8 @@ fun TermButton(label: String, onClick: () -> Unit, enabled: Boolean = true, prim
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text("[ ", Modifier.clearAndSetSemantics {}, style = style, color = color, softWrap = false)
-        Text(label, style = style, color = color, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        // no weight: inside a horizontally scrolling row a weighted label is measured at zero width
+        Text(label, style = style, color = color, maxLines = 1, softWrap = false)
         Text(" ]", Modifier.clearAndSetSemantics {}, style = style, color = color, softWrap = false)
     }
 }
