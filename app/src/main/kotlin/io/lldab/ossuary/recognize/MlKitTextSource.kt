@@ -30,9 +30,14 @@ class MlKitTextSource : TextSource<ImageProxy>, AutoCloseable {
                 .addOnFailureListener { cont.resumeWithException(it) }
                 .addOnCanceledListener { cont.cancel() }
         }
-        return text.textBlocks.flatMap { it.lines }.mapNotNull { line ->
+        val lines = text.textBlocks.flatMap { it.lines }.mapNotNull { line ->
             line.boundingBox?.let { TextLine(line.text, it.top.toFloat(), it.bottom.toFloat()) }
         }
+        if (io.lldab.ossuary.BuildConfig.DEBUG) {
+            android.util.Log.d("OssuaryOcr", "${frame.width}x${frame.height} rot=${frame.imageInfo.rotationDegrees} " +
+                lines.joinToString(" | ") { "${it.top.toInt()}:${it.text}" })
+        }
+        return lines
     }
 
     override fun close() = client.close()
