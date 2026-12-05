@@ -23,7 +23,7 @@ fun parseAmount(text: String): Typed? {
 }
 
 private val GROUPED = Regex("""(?<!\d)\d{1,3}$""")
-private val THREE = Regex("""^\D*\d{3}(?!\d|[.,]\d)""")
+private val THREE = Regex("""^\D*\d{3}(?!\d)""")
 
 /** The Lot line: "1 Play Booster, 65 kr" → ("1 Play Booster", 65 kr); "65 kr" → ("Lot", 65 kr). Null without an amount at the end. */
 fun parseLot(text: String): Pair<String, Typed>? {

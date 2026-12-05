@@ -41,7 +41,11 @@ class AmountInputTest {
     }
 
     @Test fun lotTailsOfNumbersAreNotAmounts() {
-        for (t in listOf("Box 1 200 kr", "Pack 1,234 kr", "Box 1.200,00", "Lot 1234567 kr", "12.345 kr")) assertNull(t, parseLot(t))
+        for (t in listOf("Box 1 200 kr", "Pack 1,234 kr", "Box 1.200,00", "Lot 1234567 kr", "12.345 kr",
+            "1 200,50 kr", "Box 1 200,50 kr", "12 345,50 kr", "Pack 3 100,50 kr", "Box 1 200.50 kr", "Box 1 200,5")) assertNull(t, parseLot(t))
+        assertEquals("Collection 2024" to Typed(300.0, Currency.SEK), parseLot("Collection 2024 300 kr"))
+        assertEquals("Lot 5" to Typed(12.0, Currency.EUR), parseLot("Lot 5 €12"))
+        assertEquals(Typed(0.0, Currency.SEK), parseAmount("0"))
         assertEquals("Booster" to Typed(65.0, Currency.SEK), parseLot("Booster 65 kr"))
         assertEquals("Box" to Typed(6.5, Currency.EUR), parseLot("Box: €6,50"))
         assertEquals("Lot" to Typed(0.0, Currency.SEK), parseLot("0"))
