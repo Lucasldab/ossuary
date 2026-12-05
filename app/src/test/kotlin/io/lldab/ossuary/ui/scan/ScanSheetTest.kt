@@ -115,4 +115,14 @@ class ScanSheetTest {
         assertNull(d.paid)
         assertEquals("L1", d.lot)
     }
+
+    @Test fun aLotWithAPendingCloseIsNotJoined() {
+        val lot = io.lldab.ossuary.domain.Lot("L1", "Play Booster", 65.0, io.lldab.ossuary.domain.Currency.SEK, 5.78, "2026-12-05T10:00:00")
+        assertEquals(lot, joiningLot(lot, closePending = false))
+        val joining = joiningLot(lot, closePending = true)
+        assertNull(joining)
+        val d = ScanSheet.ofName("Dross Harvester").withLookup(Lookup(null, clb)).copy(paid = "25 kr").draft("loc-1", lot = joining?.uuid)
+        assertNull(d.lot)
+        assertEquals(25.0, d.paid!!.amount, 0.0)
+    }
 }

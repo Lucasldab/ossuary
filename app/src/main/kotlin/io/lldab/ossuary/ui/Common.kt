@@ -254,6 +254,14 @@ class Notifier(
 
     private val pending = mutableStateSetOf<String>()
 
+    /** True while any [deferred] action waits: a plain message would replace its Undo. */
+    fun anyPending(): Boolean = pending.isNotEmpty()
+
+    /** [say] unless a [deferred] Undo is showing: that snackbar is not replaced. */
+    fun sayUnlessPending(message: String, short: Boolean = false) {
+        if (!anyPending()) say(message, short)
+    }
+
     /** True from [deferred] until its [commit] has finished. */
     fun isPending(key: String): Boolean = key in pending
 

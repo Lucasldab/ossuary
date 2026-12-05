@@ -79,3 +79,6 @@ data class ScanSheet(
         fun ofName(name: String) = ScanSheet(name = name)
     }
 }
+
+/** The Lot new Cards join: the open one, unless its close is pending (Undo showing), when the Scan screen treats it as closed. */
+fun joiningLot(open: io.lldab.ossuary.domain.Lot?, closePending: Boolean): io.lldab.ossuary.domain.Lot? = open.takeUnless { closePending }

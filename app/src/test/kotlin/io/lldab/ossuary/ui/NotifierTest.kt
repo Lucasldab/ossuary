@@ -71,6 +71,17 @@ class NotifierTest {
         assertFalse(n.isPending("L1"))
     }
 
+    @Test fun plainMessagesWaitForAPendingClose() = runTest {
+        val (host, ui, app) = fixture()
+        val n = Notifier(host, ui, app)
+        n.deferred("L1", "Closing Lot") { }
+        n.sayUnlessPending("Added")
+        assertEquals("Closing Lot", host.currentSnackbarData!!.visuals.message)
+        host.currentSnackbarData!!.performAction()
+        n.sayUnlessPending("Added")
+        assertEquals("Added", host.currentSnackbarData!!.visuals.message)
+    }
+
     @Test fun deferredTimeoutOrReplacedCommitsOnce() = runTest {
         val (host, ui, app) = fixture()
         var a = 0

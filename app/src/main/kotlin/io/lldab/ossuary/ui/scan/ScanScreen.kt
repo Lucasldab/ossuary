@@ -143,6 +143,8 @@ fun ScanScreen(container: AppContainer) {
             container.collection.closeLot(lot.uuid)
         }
     }
+    // while a close waits on its Undo the Lot counts as closed: new Cards do not join it
+    val joining = joiningLot(state.openLot, state.openLot?.let { notifier.isPending(it.uuid) } == true)
     val reading by inView.collectAsState()
     val seenAt by lastSeen.collectAsState()
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -172,7 +174,7 @@ fun ScanScreen(container: AppContainer) {
         recognitions.collect { rec ->
             when (rec) {
                 is Recognition.Card -> if (sheet == null) open(ScanSheet.of(rec))
-                Recognition.Token -> notifier.say("Tokens and emblems are not Cards", short = true)
+                Recognition.Token -> notifier.sayUnlessPending("Tokens and emblems are not Cards", short = true)
             }
         }
     }
@@ -193,7 +195,7 @@ fun ScanScreen(container: AppContainer) {
             if (state.scanTrade == null) LotLine(state, closing = state.openLot?.let { notifier.isPending(it.uuid) } == true,
                 onOpen = { label, cost ->
                     scope.launch {
-                        if (container.collection.openLot(label, cost) == null) notifier.say("Close the open Lot first", short = true)
+                        if (container.collection.openLot(label, cost) == null) notifier.sayUnlessPending("Close the open Lot first", short = true)
                     }
                 },
                 onClose = { closeLot(it) })
@@ -265,7 +267,7 @@ fun ScanScreen(container: AppContainer) {
                 SlimField(langText, { v -> val t = v.take(3); langText = t; sheet = sheet?.withLang(t) }, "Lang",
                     Modifier.width(64.dp), isError = langText.trim().lowercase() !in Corners.LANG_CODES)
                 if (state.scanTrade == null) {
-                    val lot = state.openLot
+                    val lot = joining
                     if (lot != null) {
                         OneLine("lot: ${lot.label}", Modifier.weight(1f), MaterialTheme.typography.labelMedium, OnSurfaceMuted)
                     } else {
@@ -279,21 +281,21 @@ fun ScanScreen(container: AppContainer) {
             if (location == null && state.scanTrade == null) Text("Sync with hearth first: there is no Location yet.", color = MaterialTheme.colorScheme.error)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val trade = state.scanTrade
-                TermButton(if (trade != null) s.tradeLabel else s.addLabel, primary = true, enabled = (trade != null || location != null) && !s.loading && !adding && (state.scanTrade != null || state.openLot != null || s.paidOk), onClick = {
+                TermButton(if (trade != null) s.tradeLabel else s.addLabel, primary = true, enabled = (trade != null || location != null) && !s.loading && !adding && (state.scanTrade != null || joining != null || s.paidOk), onClick = {
                     adding = true
                     scope.launch {
                         var added = true
                         try {
                             if (trade != null) added = container.collection.addGet(trade, s.draft(""), s.quantity)
-                            else container.collection.add(s.draft(location ?: return@launch, state.openLot?.uuid), s.quantity)
+                            else container.collection.add(s.draft(location ?: return@launch, joining?.uuid), s.quantity)
                             close()
                         } finally {
                             adding = false
                         }
                         // the app's one snackbar: a Lot close's Undo is never hidden under a second one
-                        notifier.say(short = true, message =
+                        notifier.sayUnlessPending(short = true, message =
                             if (!added) "That Trade is no longer open"
-                            else "Added ${s.quantity}× ${s.name}" + (if (trade != null) " to the Get side" else state.openLot?.let { " to Lot ${it.label}" } ?: "") +
+                            else "Added ${s.quantity}× ${s.name}" + (if (trade != null) " to the Get side" else joining?.let { " to Lot ${it.label}" } ?: "") +
                                 if (s.confirms) "" else " (Unconfirmed)")
                     }
                 })
