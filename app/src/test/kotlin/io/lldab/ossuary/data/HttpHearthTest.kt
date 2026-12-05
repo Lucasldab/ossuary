@@ -15,6 +15,7 @@ import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -45,6 +46,23 @@ class HttpHearthTest {
         }
         fail("expected HearthException($code)")
         throw AssertionError()
+    }
+
+    @Test fun collectionReadsSearchTraits() = runTest {
+        answer(200, """{"cards":[
+            {"uuid":"c1","status":"confirmed","location":"l","scanned_at":"2026-12-05T13:31:00",
+             "colors":["U","B"],"color_identity":["U","B"],"rarity":"rare","type_line":"Legendary Creature — Horror","commander":true},
+            {"uuid":"c2","status":"unidentified","location":"l","scanned_at":"2026-12-05T13:31:00",
+             "colors":null,"color_identity":null,"rarity":null,"type_line":null,"commander":false},
+            {"uuid":"c3","status":"confirmed","location":"l","scanned_at":"2026-12-05T13:31:00"}],
+            "locations":[],"rates":null,"scan_location":"l"}""")
+        val (a, b, c) = hearth.collection().cards
+        assertEquals(listOf("U", "B"), a.colorIdentity)
+        assertEquals("Legendary Creature — Horror", a.typeLine)
+        assertTrue(a.commander)
+        assertNull(b.colors)
+        assertNull(c.rarity)   // an older hearth without the fields
+        assertFalse(c.commander)
     }
 
     @Test fun collection() = runTest {

@@ -40,6 +40,13 @@ data class Card(
     @SerialName("scanned_at") val scannedAt: String,
     @SerialName("gone_at") val goneAt: String? = null,
     @SerialName("has_crop") val hasCrop: Boolean = false,
+    /** Colours as W U B R G letters, [] for colourless; null until hearth knows them (v0.3). */
+    val colors: List<String>? = null,
+    @SerialName("color_identity") val colorIdentity: List<String>? = null,
+    val rarity: String? = null,
+    @SerialName("type_line") val typeLine: String? = null,
+    /** A legendary creature, or its rules text says it can be your commander. */
+    val commander: Boolean = false,
     /** Shown from this phone's outbox, not yet in a snapshot from hearth. */
     @Transient val pending: Boolean = false,
 )
