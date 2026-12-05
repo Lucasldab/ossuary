@@ -54,7 +54,10 @@ import io.lldab.ossuary.recognize.Recognizer
 import io.lldab.ossuary.ui.Amount
 import io.lldab.ossuary.ui.CardImage
 import io.lldab.ossuary.ui.ChoiceRow
+import io.lldab.ossuary.ui.LocalNotifier
 import io.lldab.ossuary.ui.LocationMenu
+import io.lldab.ossuary.ui.counted
+import io.lldab.ossuary.domain.Lot
 import io.lldab.ossuary.ui.NewLocationDialog
 import io.lldab.ossuary.ui.OneLine
 import io.lldab.ossuary.ui.SlimField
@@ -87,6 +90,7 @@ fun ScanScreen(container: AppContainer) {
     val context = LocalContext.current
     val state by container.state.collectAsState()
     val scope = rememberCoroutineScope()
+    val notifier = LocalNotifier.current
     val snackbar = remember { SnackbarHostState() }
 
     var hasCamera by remember {
@@ -132,6 +136,14 @@ fun ScanScreen(container: AppContainer) {
     var newLocation by remember { mutableStateOf(false) }
     // set from the Add tap until the Cards are in: a second tap must not add them twice
     var adding by remember { mutableStateOf(false) }
+    // A Lot closes only when its snackbar goes without Undo: the close cannot be taken back once sent.
+    var closing by remember { mutableStateOf<String?>(null) }
+    fun closeLot(lot: Lot) {
+        if (closing != null) return
+        closing = lot.uuid
+        notifier.deferred("Lot ${lot.label} closed: ${counted(state.lotSize(lot.uuid), "Card")}",
+            finished = { closing = null }) { container.collection.closeLot(lot.uuid) }
+    }
     val reading by inView.collectAsState()
     val seenAt by lastSeen.collectAsState()
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -181,6 +193,14 @@ fun ScanScreen(container: AppContainer) {
                     uuid?.let { scope.launch { container.collection.setDefaultLocation(it) } }
                 }, allowAll = false, onNew = { newLocation = true }, prefix = "to")
             }
+            // the Lot line is for the Collection; scans to a Trade's Get side are costed by the Trade
+            if (state.scanTrade == null) LotLine(state, closing = closing != null,
+                onOpen = { label, cost ->
+                    scope.launch {
+                        if (container.collection.openLot(label, cost) == null) snackbar.showSnackbar("Close the open Lot first")
+                    }
+                },
+                onClose = { closeLot(it) })
             val openTrades = state.drafts.filter { it.open }
             if (openTrades.isNotEmpty()) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -249,19 +269,28 @@ fun ScanScreen(container: AppContainer) {
                 var langText by remember(s.name) { mutableStateOf(s.lang) }
                 SlimField(langText, { v -> val t = v.take(3); langText = t; sheet = sheet?.withLang(t) }, "Lang",
                     Modifier.width(64.dp), isError = langText.trim().lowercase() !in Corners.LANG_CODES)
+                if (state.scanTrade == null) {
+                    val lot = state.openLot
+                    if (lot != null) {
+                        OneLine("lot: ${lot.label}", Modifier.weight(1f), MaterialTheme.typography.labelMedium, OnSurfaceMuted)
+                    } else {
+                        SlimField(s.paid, { v -> sheet = sheet?.copy(paid = v) }, if (s.quantity > 1) "each, optional" else "optional",
+                            Modifier.weight(1f), isError = !s.paidOk, prompt = "paid › ")
+                    }
+                }
                 Stepper(s.quantity, onMinus = { sheet = s.withQuantity(s.quantity - 1) }, onPlus = { sheet = s.withQuantity(s.quantity + 1) })
             }
             val location = state.defaultLocation
             if (location == null && state.scanTrade == null) Text("Sync with hearth first: there is no Location yet.", color = MaterialTheme.colorScheme.error)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val trade = state.scanTrade
-                TermButton(if (trade != null) s.tradeLabel else s.addLabel, primary = true, enabled = (trade != null || location != null) && !s.loading && !adding, onClick = {
+                TermButton(if (trade != null) s.tradeLabel else s.addLabel, primary = true, enabled = (trade != null || location != null) && !s.loading && !adding && s.paidOk, onClick = {
                     adding = true
                     scope.launch {
                         var added = true
                         try {
                             if (trade != null) added = container.collection.addGet(trade, s.draft(""), s.quantity)
-                            else container.collection.add(s.draft(location ?: return@launch), s.quantity)
+                            else container.collection.add(s.draft(location ?: return@launch, state.openLot?.uuid), s.quantity)
                             close()
                         } finally {
                             adding = false
@@ -269,7 +298,7 @@ fun ScanScreen(container: AppContainer) {
                         snackbar.currentSnackbarData?.dismiss()
                         snackbar.showSnackbar(
                             if (!added) "That Trade is no longer open"
-                            else "Added ${s.quantity}× ${s.name}" + (if (trade != null) " to the Get side" else "") +
+                            else "Added ${s.quantity}× ${s.name}" + (if (trade != null) " to the Get side" else state.openLot?.let { " to Lot ${it.label}" } ?: "") +
                                 if (s.confirms) "" else " (Unconfirmed)")
                     }
                 })

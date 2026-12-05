@@ -9,6 +9,7 @@ import io.lldab.ossuary.domain.Price
 import io.lldab.ossuary.domain.Printing
 import io.lldab.ossuary.domain.Rates
 import io.lldab.ossuary.domain.Status
+import io.lldab.ossuary.domain.parseAmount
 import io.lldab.ossuary.domain.finishOptions
 import io.lldab.ossuary.recognize.Corners
 import io.lldab.ossuary.recognize.Recognition
@@ -29,10 +30,15 @@ data class ScanSheet(
     val condition: Condition = Condition.NM,
     val lang: String = "en",
     val quantity: Int = 1,
+    /** The Paid field as typed: optional, what each Card cost. */
+    val paid: String = "",
     val loading: Boolean = true,
 ) {
     val confirms: Boolean get() = printing != null && (suggested || picked)
     val addLabel: String get() = if (confirms) "Confirm" else "Add unconfirmed"
+    /** False while the Paid field holds something that is not an amount (the add button waits). */
+    val paidOk: Boolean get() = paid.isBlank() || parseAmount(paid) != null
+
     /** The add button while scans go to a Trade's Get side. */
     val tradeLabel: String get() = if (confirms) "Confirm to Get side" else "Get side, unconfirmed"
 
@@ -52,10 +58,12 @@ data class ScanSheet(
 
     fun price(rates: Rates?): Price? = printing?.let { Money.priceOf(it, finish, rates) }
 
-    fun draft(location: String) = CardDraft(
+    /** The Cards to add; while a Lot is open ([lot]) they join it and Paid is not sent. */
+    fun draft(location: String, lot: String? = null) = CardDraft(
         name = name, printing = printing, status = if (confirms) Status.CONFIRMED else Status.UNCONFIRMED,
         finish = finish, condition = condition, lang = lang, location = location,
         suggestedSet = suggestedSet, suggestedNumber = suggestedNumber,
+        paid = if (lot == null) parseAmount(paid) else null, lot = lot,
     )
 
     private fun withPrinting(p: Printing?, suggested: Boolean, picked: Boolean): ScanSheet {

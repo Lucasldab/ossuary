@@ -1,12 +1,14 @@
 package io.lldab.ossuary.ui.scan
 
 import io.lldab.ossuary.data.Lookup
+import io.lldab.ossuary.domain.Currency
 import io.lldab.ossuary.domain.Finish
 import io.lldab.ossuary.domain.Price
 import io.lldab.ossuary.domain.Prices
 import io.lldab.ossuary.domain.Printing
 import io.lldab.ossuary.domain.Rates
 import io.lldab.ossuary.domain.Status
+import io.lldab.ossuary.domain.Typed
 import io.lldab.ossuary.recognize.Recognition
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -96,5 +98,21 @@ class ScanSheetTest {
         assertEquals("ja", s.withLang("").lang)
         assertEquals("ja", s.withLang("j").lang)
         assertEquals("ja", s.withLang("xx").lang)
+    }
+
+    @Test fun paidIsOptionalAndPerCard() {
+        val s = ScanSheet.ofName("Dross Harvester").withLookup(Lookup(null, clb))
+        assertTrue(s.paidOk)
+        assertNull(s.draft("loc-1").paid)
+        assertEquals(Typed(25.0, Currency.SEK), s.copy(paid = "25 kr").draft("loc-1").paid)
+        assertEquals(Typed(25.0, Currency.SEK), s.copy(paid = "25 kr", quantity = 3).draft("loc-1").paid)   // each
+        assertFalse(s.copy(paid = "25 usd").paidOk)
+        assertTrue(s.copy(paid = "  ").paidOk)
+    }
+
+    @Test fun anOpenLotTakesThePlaceOfPaid() {
+        val d = ScanSheet.ofName("Dross Harvester").withLookup(Lookup(null, clb)).copy(paid = "25 kr").draft("loc-1", lot = "L1")
+        assertNull(d.paid)
+        assertEquals("L1", d.lot)
     }
 }

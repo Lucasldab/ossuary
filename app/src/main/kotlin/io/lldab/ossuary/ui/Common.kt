@@ -246,6 +246,23 @@ class Notifier(private val host: SnackbarHostState, private val scope: Coroutine
             }
         }
     }
+
+    /**
+     * For what cannot be taken back once sent: shows [message] with Undo first, and runs [commit] only when the
+     * snackbar goes without Undo (timeout or replaced). [finished] runs last either way.
+     */
+    fun deferred(message: String, finished: () -> Unit = {}, commit: suspend () -> Unit) {
+        scope.launch {
+            try {
+                host.currentSnackbarData?.dismiss()
+                if (host.showSnackbar(message, actionLabel = "Undo", duration = SnackbarDuration.Short) != SnackbarResult.ActionPerformed) {
+                    withContext(NonCancellable) { commit() }
+                }
+            } finally {
+                finished()
+            }
+        }
+    }
 }
 
 /** The snackbar host in terminal style: dark block, 1 dp outline, mono Bone text, violet action, square. */
