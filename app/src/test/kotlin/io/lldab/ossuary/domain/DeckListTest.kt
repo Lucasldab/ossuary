@@ -69,4 +69,24 @@ class DeckListTest {
         assertNull(archidektId("1234567890123"))
         assertNull(archidektId(""))
     }
+
+    @Test fun aBlankLineEndsTheCommanderSection() {
+        assertEquals(listOf(line("X", 1, Board.COMMANDER), line("Y")), parseDeckList("Commander\n1 X\n\n1 Y"))
+        assertEquals(listOf(line("X", 1, Board.COMMANDER), line("P", 1, Board.COMMANDER), line("Y")), parseDeckList("Commander\n1 X\n1 P\n\n1 Y"))
+    }
+
+    @Test fun hugeCountsAreSkippedAndSumsCapped() {
+        assertEquals(listOf(line("Opt")), parseDeckList("1000 Island\n1 Opt"))
+        assertEquals(listOf(line("Island", 999)), parseDeckList("600 Island\n600 island"))
+    }
+
+    @Test fun commentedHeadingsStillSwitchTheBoard() = assertEquals(
+        listOf(line("Opt"), line("Duress", 1, Board.SIDEBOARD), line("Sol Ring", 1, Board.SIDEBOARD)),
+        parseDeckList("1 Opt\n// Sideboard\n1 Duress\n# a note\n1 Sol Ring"),
+    )
+
+    @Test fun archidektTagsAreDropped() = assertEquals(
+        listOf(line("Sol Ring"), line("Opt")),
+        parseDeckList("1 Sol Ring ^Have,#37d67a^\n1 Opt [Draw] ^Want,#ff0000^"),
+    )
 }
