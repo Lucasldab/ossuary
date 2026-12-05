@@ -84,7 +84,7 @@ fun SettingsScreen(container: AppContainer) {
             color = if (state.hearth == HearthStatus.UNAUTHORIZED || state.hearth == HearthStatus.NO_ADDRESS) ErrorRed else MaterialTheme.colorScheme.onBackground,
         )
         Text("${waitingText(state.waiting)} · ${counted(state.owned.size, "Card")}", style = MaterialTheme.typography.bodySmall)
-        TextToggle(digitalLabel(state.digital), state.digital, { scope.launch { container.collection.setDigital(!state.digital) } })
+        TextToggle(digitalLabel(state.digital), state.digital, { scope.launch { container.collection.setDigital(!state.digital); container.collection.sync() } })
         Text("Magic Online and Arena-only printings, and Alchemy cards", style = MaterialTheme.typography.bodySmall, color = OnSurfaceMuted)
     }
 }

@@ -198,11 +198,11 @@ class CardCollection(
 
     suspend fun discard(card: String) = enqueue(listOf(Command.Discard(newId(), card)), null, "Discard ${nameOf(card)}")
 
-    /** What was paid for a Card, or (null) its Cost is unknown. A Cost set here takes the Card out of its Lot. */
     /** Whether hearth offers digital-only Printings (Magic Online, Arena) and Alchemy names. */
     suspend fun setDigital(on: Boolean) =
         enqueue(listOf(Command.SetDigital(newId(), on)), null, "Digital printings " + if (on) "on" else "off")
 
+    /** What was paid for a Card, or (null) its Cost is unknown. A Cost set here takes the Card out of its Lot. */
     suspend fun setCost(card: String, cost: Typed?) = enqueue(
         listOf(Command.SetCost(newId(), card, cost?.let { Paid(it.amount, it.currency, today()) })), null,
         "${nameOf(card)}: " + (cost?.let { "paid ${Money.typed(it.amount, it.currency)}" } ?: "Cost unknown"),

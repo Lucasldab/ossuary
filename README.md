@@ -21,7 +21,8 @@ menu orders the rows by Price, name, newest scanned or Set and number, and a com
 the synced Collection, so it works offline; Cards hearth has not described yet are counted
 as waiting for colours.
 
-Settings' `digital printings: off` (the default) keeps Magic Online and Arena-only printings and Alchemy cards out of every list of printings and name search. Foil Cards carry a rainbow ✦ after their name, etched ones a silver ✧.
+Settings' `digital printings: off` (the default) keeps Magic Online and Arena-only printings and
+Alchemy cards out of every list of printings and out of name search.
 
 ## Decks
 
@@ -58,6 +59,8 @@ from that side (with Undo). Images come through the server and stay cached on th
 A Card's detail shows how its Price moved: `30d ▁▂▃▅▇ +42%`. Tap it for 90 days and a year; with
 less kept history it reads `since 5 Dec`. Scan's `lot` toggle hides the `lot ›` line when you don't
 buy boosters; an open Lot always shows it.
+
+Foil Cards carry a rainbow ✦ after their name, etched ones a silver ✧.
 
 ## Trades
 
