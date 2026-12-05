@@ -47,11 +47,12 @@ class CostTextTest {
     }
 
     @Test fun header() {
-        assertEquals("Cost €120.00 · now €171.00 · +€51.00 · 14 Cards Cost unknown",
+        assertEquals("Cost €120.00 · now €171.00 · +€51.00 · 14 unknown",
             headerCost(Costs.Summary(120.0, 171.0, 30, 14), sold = false))
         assertEquals("Cost €3.00 · sold €5.00 · +€2.00", headerCost(Costs.Summary(3.0, 5.0, 2, 0), sold = true))
-        assertEquals("1 Card Cost unknown", headerCost(Costs.Summary(0.0, 0.0, 0, 1), sold = false))
+        assertEquals("1 unknown", headerCost(Costs.Summary(0.0, 0.0, 0, 1), sold = false))
         assertNull(headerCost(Costs.Summary(0.0, 0.0, 0, 0), sold = false))
+        assertEquals("Cost €10.00 · now €7.50 · −€2.50", headerCost(Costs.Summary(10.0, 7.5, 1, 0), sold = false))
     }
 
     @Test fun lotLine() = assertEquals("lot: Play Booster · 65 kr · 3 Cards", lotLineText(lots.single(), 3))
@@ -63,5 +64,25 @@ class CostTextTest {
         assertEquals("M21 #59 · NM · sold 6 Dec · +€3.11 (+139%)", soldMeta(Group("k", listOf(sold))))
         assertEquals("M21 #59 · NM · sold 6 Dec · Cost unknown",
             soldMeta(Group("k", listOf(sold.copy(costEur = null, costSource = CostSource.UNKNOWN)))))
+    }
+
+    @Test fun krGainAgreesWithPercentAtAnyRate() {
+        val c = card(CostSource.BOUGHT, 2.23, 25.0, Currency.SEK)
+        assertEquals("Paid 25 kr · now 34 kr · +12 kr (+52%)", costLine(c, lots, Rates("2026-12-04", 1.0, 10.0)))
+        assertEquals("Paid 25 kr · now 41 kr · +14 kr (+52%)", costLine(c, lots, Rates("2026-12-04", 1.0, 12.0)))
+    }
+
+    @Test fun missingLotIsJustLot() {
+        assertEquals("in open Lot Lot", costLine(card(CostSource.LOT, null, lot = "gone"), lots, rates))
+        assertEquals("Lot Lot 22 kr · now 38 kr · +16 kr (+73%)", costLine(card(CostSource.LOT, 1.95, 21.91, Currency.SEK, lot = "gone"), lots, rates))
+    }
+
+    @Test fun aGiftHasNoPercent() = assertEquals("Paid 0 kr · now 38 kr · +38 kr",
+        costLine(card(CostSource.BOUGHT, 0.0, 0.0, Currency.SEK), lots, rates))
+
+    @Test fun goneWithoutSalePrice() {
+        val c = Card(uuid = "c", status = Status.CONFIRMED, name = "Opt", set = "m21", number = "59", location = "l",
+            scannedAt = "2026-12-05T12:00:00", goneAt = "2026-12-06T09:00:00", costSource = CostSource.BOUGHT, costEur = 2.23)
+        assertEquals("M21 #59 · NM · sold 6 Dec · Paid €2.23 · no sale price", soldMeta(Group("k", listOf(c))))
     }
 }

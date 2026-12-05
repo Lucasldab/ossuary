@@ -66,7 +66,7 @@ object Costs {
 
     private fun pct(value: Double, cost: Double): Int? = if (cost > 0) Math.round((value - cost) / cost * 100).toInt() else null
 
-    /** Sums over the shown Cards that have a Gain; [unknown] counts the rest ("Cost unknown"). */
+    /** Sums over the shown Cards that have a Gain; [unknown] counts those without a Cost (a Gone Card with a Cost but no sale price is in neither). */
     data class Summary(val costEur: Double, val valueEur: Double, val withCost: Int, val unknown: Int) {
         val gainEur: Double get() = cents(valueEur - costEur)
         val pct: Int? get() = pct(valueEur, costEur)
@@ -78,7 +78,7 @@ object Costs {
             costEur = cents(known.sumOf { it.costEur ?: 0.0 }),
             valueEur = cents(known.sumOf { if (it.goneAt != null) it.soldEur ?: 0.0 else it.priceEur ?: 0.0 }),
             withCost = known.size,
-            unknown = cards.size - known.size,
+            unknown = cards.size - known.size - cards.count { it.goneAt != null && it.costEur != null && it.soldEur == null },
         )
     }
 }

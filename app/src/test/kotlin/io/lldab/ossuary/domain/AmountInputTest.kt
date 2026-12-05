@@ -20,7 +20,7 @@ class AmountInputTest {
     }
 
     @Test fun notAmounts() {
-        for (t in listOf("", " ", "abc", "-5", "5 usd", "12.345", "€5 kr", "5 5", "1234567")) assertNull(t, parseAmount(t))
+        for (t in listOf("", " ", "abc", "-5", "5 usd", "12.345", "€5 kr", "5 5", "1234567", "R$40,5x")) assertNull(t, parseAmount(t))
     }
 
     @Test fun lots() {
@@ -31,5 +31,19 @@ class AmountInputTest {
         assertEquals("Lot" to Typed(65.0, Currency.SEK), parseLot("65 kr"))
         assertNull(parseLot("Play Booster"))
         assertNull(parseLot(""))
+    }
+
+    @Test fun moreAmounts() {
+        assertEquals(Typed(6.0, Currency.EUR), parseAmount("€6"))
+        assertEquals(Typed(40.5, Currency.BRL), parseAmount("R$40,5"))
+        assertEquals(Typed(999999.0, Currency.SEK), parseAmount("999999"))
+        assertEquals(Typed(65.0, Currency.SEK), parseAmount("kr 65"))
+    }
+
+    @Test fun lotTailsOfNumbersAreNotAmounts() {
+        for (t in listOf("Box 1 200 kr", "Pack 1,234 kr", "Box 1.200,00", "Lot 1234567 kr", "12.345 kr")) assertNull(t, parseLot(t))
+        assertEquals("Booster" to Typed(65.0, Currency.SEK), parseLot("Booster 65 kr"))
+        assertEquals("Box" to Typed(6.5, Currency.EUR), parseLot("Box: €6,50"))
+        assertEquals("Lot" to Typed(0.0, Currency.SEK), parseLot("0"))
     }
 }

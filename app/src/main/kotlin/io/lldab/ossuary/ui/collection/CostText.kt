@@ -27,7 +27,7 @@ private fun pctText(pct: Int?): String = pct?.let { " (" + (if (it < 0) MINUS el
  * In kr when the Cost was typed in kr or R$ and rates are known; in EUR otherwise.
  */
 fun costLine(c: Card, lots: List<Lot>, rates: Rates?): String {
-    val lotLabel = c.lot?.let { u -> lots.find { it.uuid == u }?.label } ?: "a Lot"
+    val lotLabel = c.lot?.let { u -> lots.find { it.uuid == u }?.label } ?: "Lot"
     val cost = c.costEur ?: return when (c.costSource) {
         CostSource.LOT -> "in open Lot $lotLabel"
         CostSource.BOUGHT -> c.costAmount?.let { a -> "Paid ${Money.typed(a, c.costCurrency ?: Currency.EUR)} · waiting for hearth" } ?: "Cost unknown"
@@ -47,12 +47,12 @@ fun costLine(c: Card, lots: List<Lot>, rates: Rates?): String {
     val amount = c.costAmount
     val paidKr = if (currency == Currency.SEK && amount != null) amount.roundToLong() else (cost * rates.sek).roundToLong()
     val nowKr = (value * rates.sek).roundToLong()
-    return "$head $paidKr kr · now $nowKr kr · ${signedKr(nowKr - paidKr)}$pct"
+    return "$head $paidKr kr · now $nowKr kr · ${signedKr(Costs.gain(c)?.let { (it.eur * rates.sek).roundToLong() } ?: (nowKr - paidKr))}$pct"
 }
 
 /** The Collection header's Cost line over the shown Cards; null when there is nothing to say. */
 fun headerCost(s: Costs.Summary, sold: Boolean): String? {
-    val unknown = if (s.unknown > 0) counted(s.unknown, "Card") + " Cost unknown" else null
+    val unknown = if (s.unknown > 0) "${s.unknown} unknown" else null
     if (s.withCost == 0) return unknown
     return listOfNotNull("Cost ${Money.eur(s.costEur)}", "${if (sold) "sold" else "now"} ${Money.eur(s.valueEur)}",
         signedEur(s.gainEur), unknown).joinToString(" · ")
@@ -64,6 +64,11 @@ fun lotLineText(lot: Lot, cards: Int): String = "lot: ${lot.label} · ${Money.ty
 /** A Sold row's second line: "M21 #59 · NM · sold 6 Dec · +€3.11 (+139%)". */
 fun soldMeta(g: Group): String {
     val s = Costs.summary(g.cards)
-    val gain = if (s.withCost == 0) "Cost unknown" else signedEur(s.gainEur) + pctText(s.pct)
+    val noSale = g.first.costEur?.takeIf { g.first.goneAt != null && g.first.soldEur == null }
+    val gain = when {
+        noSale != null -> "Paid ${Money.eur(noSale)} · no sale price"
+        s.withCost == 0 -> "Cost unknown"
+        else -> signedEur(s.gainEur) + pctText(s.pct)
+    }
     return listOfNotNull(groupMeta(g).ifEmpty { null }, g.first.goneAt?.let { "sold ${Money.day(it)}" }, gain).joinToString(" · ")
 }

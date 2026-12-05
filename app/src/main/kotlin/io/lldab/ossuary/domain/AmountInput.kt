@@ -3,7 +3,7 @@ package io.lldab.ossuary.domain
 private const val UNIT = """€|r\$|kr|sek|eur|brl"""
 private const val NUMBER = """\d{1,6}(?:[.,]\d{1,2})?"""
 private val AMOUNT = Regex("""(?:($UNIT)\s*)?($NUMBER)\s*($UNIT)?""", RegexOption.IGNORE_CASE)
-private val LOT = Regex("""(.*?)[\s,;:]*((?:(?:$UNIT)\s*)?$NUMBER\s*(?:$UNIT)?)""", RegexOption.IGNORE_CASE)
+private val LOT = Regex("""(.*?)[\s,;:]*(?<![\d.,])((?:(?:$UNIT)\s*)?$NUMBER\s*(?:$UNIT)?)""", RegexOption.IGNORE_CASE)
 
 /**
  * An amount as typed in a Paid, sold-for or Lot field: "25", "25 kr", "€6.50", "6,50 €", "R$ 40", "40 brl".
@@ -22,9 +22,14 @@ fun parseAmount(text: String): Typed? {
     return Typed(number.replace(',', '.').toDouble(), currency)
 }
 
+private val GROUPED = Regex("""(?<!\d)\d{1,3}$""")
+private val THREE = Regex("""^\D*\d{3}(?!\d|[.,]\d)""")
+
 /** The Lot line: "1 Play Booster, 65 kr" → ("1 Play Booster", 65 kr); "65 kr" → ("Lot", 65 kr). Null without an amount at the end. */
 fun parseLot(text: String): Pair<String, Typed>? {
     val m = LOT.matchEntire(text.trim()) ?: return null
     val amount = parseAmount(m.groupValues[2]) ?: return null
+    // "Box 1 200 kr" reads as a grouped 1 200, not label "Box 1" and 200 kr; a 4-digit label ("Collection 2024") is a year.
+    if (GROUPED.containsMatchIn(m.groupValues[1]) && THREE.containsMatchIn(m.groupValues[2])) return null
     return m.groupValues[1].trim().ifEmpty { "Lot" } to amount
 }

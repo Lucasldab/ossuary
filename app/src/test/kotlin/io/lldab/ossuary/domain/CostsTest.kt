@@ -64,4 +64,9 @@ class CostsTest {
         assertEquals(0.5, s.gainEur, 0.0)
         assertEquals(17, s.pct)
     }
+
+    @Test fun goneWithCostButNoSalePriceIsNeitherKnownNorUnknown() {
+        val s = Costs.summary(listOf(card(2.0, 3.0), card(2.23, 1.0, gone = "2026-12-06T09:00:00"), card(null, 1.0)))
+        assertEquals(Costs.Summary(2.0, 3.0, 1, 1), s)
+    }
 }
