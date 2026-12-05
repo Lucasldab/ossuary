@@ -159,6 +159,8 @@ data class DeckLine(
     val board: Board = Board.MAIN,
     val known: Boolean = true,
     @SerialName("price_eur") val priceEur: Double? = null,
+    /** A Scryfall id whose picture stands for this line, when hearth has one. */
+    @SerialName("image_id") val imageId: String? = null,
 )
 
 /** A Deck, as hearth's /api/collection reports it (serve.deck_json): what is wanted, not what is owned. */

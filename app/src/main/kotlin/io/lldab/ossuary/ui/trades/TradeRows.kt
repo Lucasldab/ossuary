@@ -53,6 +53,20 @@ fun giveRows(d: TradeDraft, state: CollectionState): List<GiveRow> {
     return rows.map { (k, cs) -> GiveRow(k, cs) } + missing.map { GiveRow("missing:$it", emptyList(), it) }
 }
 
+/** What removing one Card of a Give line does: which [card], the snackbar [message], whether it has an Undo. */
+data class GiveRemoval(val card: String, val message: String, val undo: Boolean)
+
+/**
+ * A long press on [row] (or a tap when it has no Card) removes its last Card with Undo. A line whose Card
+ * is no longer in the Collection just goes: its Undo could never put it back.
+ */
+fun giveRemoval(row: GiveRow): GiveRemoval = row.cards.lastOrNull()
+    ?.let { GiveRemoval(it.uuid, removedText("1× ${it.name ?: "Unidentified Card"}"), undo = true) }
+    ?: GiveRemoval(row.missing!!, "Removed", undo = false)
+
+/** The snackbar after a long press: "Removed 1× Inkmoth Nexus". */
+fun removedText(title: String): String = "Removed $title"
+
 /**
  * One more Card for [row]: owned, alike, on no Trade's Give side; null when there is none. A Card in a
  * Location the line already takes from comes first, so a deck box is not emptied while the Trade binder has one.

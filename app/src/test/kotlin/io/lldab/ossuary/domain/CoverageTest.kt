@@ -114,4 +114,31 @@ class CoverageTest {
         val d = deck("d1", "M", DeckLine("B", priceEur = 1.0), DeckLine("A"), DeckLine("C", priceEur = 3.0), DeckLine("D", priceEur = 1.0))
         assertEquals(listOf("C", "B", "D", "A"), cov(d, emptyList()).missing.map { it.name })
     }
+
+    @Test fun missingRowTakesTheLinesImageId() {
+        val d = deck("d1", "D", DeckLine("Opt", imageId = "img-opt"))
+        assertEquals("img-opt", cov(d, emptyList()).missing[0].image)
+    }
+
+    @Test fun ownedAndSharedRowsTakeTheFirstOwnedCardsPrinting() {
+        val a = card("Sol Ring").copy(scryfallId = "sf-a")
+        val b = card("Sol Ring").copy(scryfallId = "sf-b")
+        val bare = card("Opt")
+        val d = deck("d1", "D", DeckLine("Sol Ring", 1, imageId = "img-line"), DeckLine("Opt", 1, imageId = "img-opt"))
+        val c = cov(d, listOf(a, b, bare))
+        assertEquals("sf-a", c.owned.first { it.name == "Sol Ring" }.image)
+        assertEquals("img-opt", c.owned.first { it.name == "Opt" }.image)
+        val other = deck("d2", "E", DeckLine("Sol Ring", 2))
+        val s = cov(d, listOf(a), listOf(other))
+        assertEquals("sf-a", s.shared.single().image)
+    }
+
+    @Test fun aPartlyOwnedMissingRowTakesTheOwnedCardsPrinting() {
+        val mm2 = card("Inkmoth Nexus").copy(scryfallId = "sf-mm2")
+        val bare = card("Opt")
+        val d = deck("d1", "D", DeckLine("Inkmoth Nexus", 4, imageId = "img-line"), DeckLine("Opt", 3, imageId = "img-opt"))
+        val c = cov(d, listOf(mm2, bare))
+        assertEquals("sf-mm2", c.missing.first { it.name == "Inkmoth Nexus" }.image)
+        assertEquals("img-opt", c.missing.first { it.name == "Opt" }.image)
+    }
 }

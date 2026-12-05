@@ -39,3 +39,6 @@ fun LotLine(state: CollectionState, closing: Boolean, onOpen: (String, Typed) ->
         }
     }
 }
+
+/** The Lot line shows while the toggle is on, and always while a Lot is open (or closing); never on a Trade. */
+fun showLotLine(toggleOn: Boolean, lotShowing: Boolean, toTrade: Boolean): Boolean = !toTrade && (toggleOn || lotShowing)

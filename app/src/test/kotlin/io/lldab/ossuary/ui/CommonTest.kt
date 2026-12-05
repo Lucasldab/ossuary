@@ -2,6 +2,12 @@ package io.lldab.ossuary.ui
 
 import io.lldab.ossuary.data.CollectionState
 import io.lldab.ossuary.data.HearthStatus
+import io.lldab.ossuary.domain.ListView
+import androidx.compose.ui.graphics.Color
+import io.lldab.ossuary.ui.theme.OnBackground
+import io.lldab.ossuary.ui.theme.OnSurfaceMuted
+import io.lldab.ossuary.ui.theme.OnViolet
+import io.lldab.ossuary.ui.theme.Violet
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -23,5 +29,20 @@ class CommonTest {
         assertEquals("2 Cards", counted(2, "Card"))
         assertEquals("1 change waiting", waitingText(1))
         assertEquals("3 changes waiting", waitingText(3))
+    }
+
+    @Test fun viewMenuLabels() {
+        assertEquals(listOf("off", "rows", "grid"), ListView.entries.map { it.label })
+        assertEquals("grid ▾", "${ListView.GRID.shown} ▾")
+        assertEquals("list", ListView.OFF.shown)
+        assertEquals("off", ListView.OFF.label)
+    }
+
+    @Test fun aDisabledSelectedToggleKeepsItsTextReadable() {
+        assertEquals(Violet to OnViolet, toggleColors(selected = true, enabled = true))
+        assertEquals(Color.Transparent to OnBackground, toggleColors(selected = false, enabled = true))
+        // a dimmer violet block, the text still the normal dark onPrimary
+        assertEquals(Violet.copy(alpha = 0.75f) to OnViolet, toggleColors(selected = true, enabled = false))
+        assertEquals(Color.Transparent to OnSurfaceMuted.copy(alpha = 0.5f), toggleColors(selected = false, enabled = false))
     }
 }

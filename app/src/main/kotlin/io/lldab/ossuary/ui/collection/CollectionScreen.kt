@@ -50,6 +50,11 @@ import io.lldab.ossuary.domain.toggleId
 import io.lldab.ossuary.domain.writeId
 import io.lldab.ossuary.ui.Amount
 import io.lldab.ossuary.ui.CardRow
+import io.lldab.ossuary.ui.CardTile
+import io.lldab.ossuary.ui.ViewMenu
+import io.lldab.ossuary.ui.tileRows
+import io.lldab.ossuary.domain.ListKind
+import io.lldab.ossuary.domain.ListView
 import io.lldab.ossuary.ui.MenuChip
 import io.lldab.ossuary.ui.OneLine
 import io.lldab.ossuary.ui.SlimField
@@ -63,6 +68,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun CollectionScreen(container: AppContainer, initialQuery: String? = null, onOpenSettings: () -> Unit = {}, onDecks: () -> Unit = {}) {
     val state by container.state.collectAsState()
+    val view = container.views.collectAsState().value.getValue(ListKind.COLLECTION)
     val scope = rememberCoroutineScope()
     var query by rememberSaveable(initialQuery) { mutableStateOf(initialQuery.orEmpty()) }
     var location by rememberSaveable(initialQuery) { mutableStateOf<String?>(null) }
@@ -120,6 +126,7 @@ fun CollectionScreen(container: AppContainer, initialQuery: String? = null, onOp
                     extras = if (anySold) listOf(Location(SOLD, "Sold")) else emptyList())
                 SortMenu(sort) { sort = it }
                 MenuChip("Decks", onDecks)
+                ViewMenu(view) { v -> scope.launch { container.settingsStore.setView(ListKind.COLLECTION, v) } }
             }
             IconButton(onClick = onOpenSettings, Modifier.size(40.dp)) { Icon(Icons.Filled.Settings, contentDescription = "Settings") }
         }
@@ -144,16 +151,23 @@ fun CollectionScreen(container: AppContainer, initialQuery: String? = null, onOp
         }
         if (rows.isEmpty()) Text(if (query.isBlank()) "No Cards here yet." else "No Cards match.", Modifier.padding(12.dp), color = OnSurfaceMuted)
         LazyColumn {
-            items(rows, key = { it.key }) { g ->
-              if (sold) {
-                val price = Money.parts(Costs.cents(g.cards.sumOf { it.soldEur ?: 0.0 }), false, state.rates)
-                CardRow(groupTitle(g), soldMeta(g), price.eur, price.sek, Modifier)
-              } else {
+            fun price(g: Group) = if (sold) Money.parts(Costs.cents(g.cards.sumOf { it.soldEur ?: 0.0 }), false, state.rates)
+                else Money.totalParts(g.total, state.rates)
+            fun meta(g: Group): String {
+                if (sold) return soldMeta(g)
                 val inTrade = g.cards.count { state.tradeGiving(it.uuid) != null }
-                val price = Money.totalParts(g.total, state.rates)
-                CardRow(groupTitle(g), groupMeta(g) + if (inTrade > 0) " · $inTrade in trade" else "", price.eur, price.sek,
-                    Modifier.clickable { openUuid = g.first.uuid })
-              }
+                return groupMeta(g) + if (inTrade > 0) " · $inTrade in trade" else ""
+            }
+            fun click(g: Group): Modifier = if (sold) Modifier else Modifier.clickable { openUuid = g.first.uuid }
+            if (view == ListView.GRID) {
+                tileRows(rows, { it.key }) { g, m -> CardTile(groupTitle(g), price(g).eur, container.cardImage(g.first, small = false), m.then(click(g))) }
+            } else {
+                items(rows, key = { it.key }) { g ->
+                    val p = price(g)
+                    val rowsView = view == ListView.ROWS
+                    CardRow(groupTitle(g), meta(g), p.eur, p.sek, click(g), thumb = rowsView,
+                        imageUrl = if (rowsView) container.cardImage(g.first, small = true) else null)
+                }
             }
         }
     }

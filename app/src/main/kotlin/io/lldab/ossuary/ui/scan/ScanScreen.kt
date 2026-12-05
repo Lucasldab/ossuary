@@ -56,6 +56,7 @@ import io.lldab.ossuary.ui.CardImage
 import io.lldab.ossuary.ui.ChoiceRow
 import io.lldab.ossuary.ui.LocalNotifier
 import io.lldab.ossuary.ui.LocationMenu
+import io.lldab.ossuary.ui.TextToggle
 import io.lldab.ossuary.ui.NewLocationDialog
 import io.lldab.ossuary.ui.OneLine
 import io.lldab.ossuary.ui.SlimField
@@ -89,6 +90,8 @@ fun ScanScreen(container: AppContainer) {
     val context = LocalContext.current
     val state by container.state.collectAsState()
     val scope = rememberCoroutineScope()
+    val lotOn by container.lotLine.collectAsState()
+    val lotShowing = state.openLot != null
     val notifier = LocalNotifier.current
 
     var hasCamera by remember {
@@ -190,9 +193,11 @@ fun ScanScreen(container: AppContainer) {
                 LocationMenu(state.locations, state.defaultLocation, onSelect = { uuid ->
                     uuid?.let { scope.launch { container.collection.setDefaultLocation(it) } }
                 }, allowAll = false, onNew = { newLocation = true }, prefix = "to")
+                if (state.scanTrade == null) TextToggle("lot", selected = lotOn || lotShowing, enabled = !lotShowing,
+                    onClick = { scope.launch { container.settingsStore.setLotLine(!lotOn) } })
             }
             // the Lot line is for the Collection; scans to a Trade's Get side are costed by the Trade
-            if (state.scanTrade == null) LotLine(state, closing = state.openLot?.let { notifier.isPending(it.uuid) } == true,
+            if (showLotLine(lotOn, lotShowing, state.scanTrade != null)) LotLine(state, closing = state.openLot?.let { notifier.isPending(it.uuid) } == true,
                 onOpen = { label, cost ->
                     scope.launch {
                         if (container.collection.openLot(label, cost) == null) notifier.sayUnlessPending("Close the open Lot first", short = true)

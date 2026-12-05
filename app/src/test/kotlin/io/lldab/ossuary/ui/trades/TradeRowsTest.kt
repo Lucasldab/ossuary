@@ -97,6 +97,19 @@ class TradeRowsTest {
         assertEquals("gone-uuid", rows[2].missing)
     }
 
+    @Test fun aLongPressRemovesTheLinesLastCardOrItsMissingOne() {
+        val cs = listOf(alike("o1"), alike("o2"))
+        val d = TradeDraft(uuid = "t", createdAt = "2026-12-05T10:00:00").withGive("o1").withGive("o2").withGive("gone-uuid")
+        val rows = giveRows(d, CollectionState(cards = cs, drafts = listOf(d)))
+        assertEquals(GiveRemoval("o2", "Removed 1× Opt", undo = true), giveRemoval(rows[0]))
+        // no Card to put back: a plain "Removed", no Undo
+        assertEquals(GiveRemoval("gone-uuid", "Removed", undo = false), giveRemoval(rows[1]))
+    }
+
+    @Test fun removedTextNamesTheOneCard() {
+        assertEquals("Removed 1× Inkmoth Nexus", removedText("1× Inkmoth Nexus"))
+    }
+
     @Test fun nextAlikeIsAFreeOwnedAlikeCard() {
         val cs = listOf(alike("o1"), alike("o2"), alike("o3", gone = true), alike("o4"), alike("b1", "Bolt", "s-bolt"))
         val d = TradeDraft(uuid = "t", createdAt = "2026-12-05T10:00:00").withGive("o1")

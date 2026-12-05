@@ -14,6 +14,8 @@ import io.lldab.ossuary.domain.Deck
 import io.lldab.ossuary.domain.DeckLine
 import io.lldab.ossuary.domain.Location
 import io.lldab.ossuary.domain.Money
+import io.lldab.ossuary.domain.Finish
+import io.lldab.ossuary.domain.PriceDay
 import io.lldab.ossuary.domain.Printing
 import io.lldab.ossuary.domain.Rates
 import io.lldab.ossuary.domain.Snapshot
@@ -172,5 +174,13 @@ class FakeHearth : Hearth {
         printingCalls++
         if (printingDelayMs > 0) kotlinx.coroutines.delay(printingDelayMs)
         return printings.find { it.set == set && it.number == number }
+    }
+
+    /** What [prices] answers. */
+    var priceDays = listOf<PriceDay>()
+
+    override suspend fun prices(scryfallId: String, finish: Finish, days: Int): List<PriceDay> {
+        gate()
+        return priceDays
     }
 }

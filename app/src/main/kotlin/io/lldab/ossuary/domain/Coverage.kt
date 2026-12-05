@@ -14,16 +14,16 @@ fun nameKey(name: String): String = name.substringBefore(" // ").trim().lowercas
 data class Place(val location: String, val name: String, val count: Int)
 
 /** A Card name the Collection has too few of; [priceEur] is hearth's cheapest EN non-foil Price. */
-data class MissingRow(val name: String, val wanted: Int, val owned: Int, val priceEur: Double?) {
+data class MissingRow(val name: String, val wanted: Int, val owned: Int, val priceEur: Double?, val image: String? = null) {
     val short: Int get() = wanted - owned
     val costEur: Double? get() = priceEur?.let { Math.round(it * short * 100) / 100.0 }
 }
 
 /** A Card name the Collection has; [elsewhere]: the Deck names a Location and fewer of the Cards it counts are there. */
-data class OwnedRow(val name: String, val wanted: Int, val owned: Int, val places: List<Place>, val elsewhere: Boolean)
+data class OwnedRow(val name: String, val wanted: Int, val owned: Int, val places: List<Place>, val elsewhere: Boolean, val image: String? = null)
 
 /** A Card name this Deck counts only with Cards other Decks want too: [wantedAll] by every Deck, [others] their names. */
-data class SharedRow(val name: String, val wanted: Int, val owned: Int, val wantedAll: Int, val others: List<String>, val places: List<Place>)
+data class SharedRow(val name: String, val wanted: Int, val owned: Int, val wantedAll: Int, val others: List<String>, val places: List<Place>, val image: String? = null)
 
 data class Coverage(
     /** Cards of the Deck the Collection covers (Shared ones included, uncounted basic lands too) … */
@@ -41,7 +41,7 @@ data class Coverage(
     val missingUnpriced: Int get() = missing.count { it.priceEur == null }
 }
 
-private class Want(val name: String, var quantity: Int = 0, var price: Double? = null)
+private class Want(val name: String, var quantity: Int = 0, var price: Double? = null, var image: String? = null)
 
 /** What [deck] wants per name key, every board together, known names only; basic lands only when [basics]. */
 private fun wants(deck: Deck, basics: Boolean): Map<String, Want> {
@@ -53,6 +53,7 @@ private fun wants(deck: Deck, basics: Boolean): Map<String, Want> {
         val w = out.getOrPut(key) { Want(l.name) }
         w.quantity += l.quantity
         if (w.price == null) w.price = l.priceEur
+        if (w.image == null) w.image = l.imageId
     }
     return out
 }
@@ -74,18 +75,19 @@ fun coverage(deck: Deck, decks: List<Deck>, cards: List<Card>, locationName: (St
     for ((key, w) in wants(deck, deck.basicLands)) {
         val mine = owned[key].orEmpty()
         val o = mine.size
+        val image = mine.firstNotNullOfOrNull { it.scryfallId } ?: w.image
         val also = others.mapNotNull { (name, ws) -> ws[key]?.let { name to it.quantity } }
         val all = w.quantity + also.sumOf { it.second }
         want += w.quantity
         have += minOf(w.quantity, o)
-        if (o < w.quantity) missing += MissingRow(w.name, w.quantity, o, w.price)
+        if (o < w.quantity) missing += MissingRow(w.name, w.quantity, o, w.price, image)
         if (o == 0) continue
         val placesOf = places(mine, deck.location, locationName)
         if (also.isNotEmpty() && o < all) {
-            shared += SharedRow(w.name, w.quantity, o, all, also.map { it.first }, placesOf)
+            shared += SharedRow(w.name, w.quantity, o, all, also.map { it.first }, placesOf, image)
         } else {
             val here = deck.location?.let { loc -> mine.count { it.location == loc } }
-            ownedRows += OwnedRow(w.name, w.quantity, o, placesOf, elsewhere = here != null && here < minOf(w.quantity, o))
+            ownedRows += OwnedRow(w.name, w.quantity, o, placesOf, elsewhere = here != null && here < minOf(w.quantity, o), image)
         }
     }
     return Coverage(

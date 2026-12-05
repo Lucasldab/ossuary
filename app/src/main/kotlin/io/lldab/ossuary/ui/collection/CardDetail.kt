@@ -5,13 +5,23 @@ import io.lldab.ossuary.ui.OneLine
 import io.lldab.ossuary.ui.SlimField
 import io.lldab.ossuary.domain.CostSource
 import io.lldab.ossuary.domain.parseAmount
+import androidx.compose.foundation.clickable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.semantics.Role
+import io.lldab.ossuary.domain.HistoryRange
+import io.lldab.ossuary.domain.PriceDay
+import io.lldab.ossuary.domain.historyLine
+import java.time.LocalDate
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -26,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
 import io.lldab.ossuary.data.AppContainer
 import io.lldab.ossuary.domain.Card
@@ -63,6 +74,18 @@ fun CardDetail(container: AppContainer, card: Card, onFits: ((String) -> Unit)? 
                     "EN price".takeIf { c.lang != "en" }, "waiting for hearth".takeIf { c.pending }, "in trade".takeIf { giving != null }).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall, color = OnSurfaceMuted)
                 Amount(Money.cardPrice(c, state.rates))
+                val id = c.scryfallId
+                if (id != null) {
+                    var range by rememberSaveable(c.uuid) { mutableStateOf(HistoryRange.D30) }
+                    var days by remember(id, c.finish) { mutableStateOf<List<PriceDay>?>(null) }
+                    LaunchedEffect(id, c.finish) { days = container.priceHistory(id, c.finish) }
+                    days?.let { historyLine(it, range, LocalDate.now()) }?.let { line ->
+                        // the only way to 90d and 1y: a 40 dp touch height like TermButton, the text centred in it
+                        Text(line, Modifier.heightIn(min = 40.dp).clickable(role = Role.Button) { range = range.next() }
+                            .wrapContentHeight(Alignment.CenterVertically),
+                            style = MaterialTheme.typography.labelSmall, color = OnSurfaceMuted, softWrap = false, maxLines = 1)
+                    }
+                }
                 val cost = costParts(c, state.lots, state.rates)
                 // only the label may be cut short; every amount stays whole
                 Row {
