@@ -2,6 +2,7 @@ package io.lldab.ossuary.ui
 
 import io.lldab.ossuary.data.CollectionState
 import io.lldab.ossuary.data.HearthStatus
+import io.lldab.ossuary.domain.Finish
 import io.lldab.ossuary.domain.ListView
 import androidx.compose.ui.graphics.Color
 import io.lldab.ossuary.ui.theme.OnBackground
@@ -13,6 +14,13 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class CommonTest {
+    @Test fun finishGlyphs() {
+        assertEquals("✦", finishGlyph(Finish.FOIL))
+        assertEquals("✧", finishGlyph(Finish.ETCHED))
+        assertNull(finishGlyph(Finish.NONFOIL))
+        assertNull(finishGlyph(null))
+    }
+
     @Test fun banner() {
         assertNull(bannerText(CollectionState(hearth = HearthStatus.OK, waiting = 3)))
         assertNull(bannerText(CollectionState(hearth = HearthStatus.UNKNOWN)))

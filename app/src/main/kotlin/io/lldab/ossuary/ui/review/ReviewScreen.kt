@@ -1,5 +1,6 @@
 package io.lldab.ossuary.ui.review
 
+import io.lldab.ossuary.ui.MarkedTitle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -56,7 +57,7 @@ fun ReviewScreen(container: AppContainer) {
                         val url = if (c.hasCrop) container.cropUrl(c.uuid) else c.scryfallId?.let { container.imageUrl(it) }
                         CardImage(url, Modifier.size(width = 60.dp, height = 84.dp))
                         Column {
-                            Text(c.name ?: "Unidentified Card", style = MaterialTheme.typography.bodyMedium)
+                            MarkedTitle(c.name ?: "Unidentified Card", c.finish, style = MaterialTheme.typography.bodyMedium)
                             Text(listOfNotNull(statusText(c.status), c.set?.let { "${it.uppercase()} #${c.number}" },
                                 "scanned ${Money.day(c.scannedAt)}").joinToString(" · "),
                                 style = MaterialTheme.typography.bodySmall, color = OnSurfaceMuted)

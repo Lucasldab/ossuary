@@ -146,7 +146,7 @@ private fun OpenView(container: AppContainer, state: CollectionState, d: TradeDr
             tileRows(give, { it.key }) { row, m ->
                 val first = row.cards.firstOrNull()
                 CardTile(giveTitle(row), givePrice(row).eur, first?.let { container.cardImage(it, small = false) },
-                    if (!d.open) m else m.combinedClickable(onClick = { giveTap(row) }, onLongClick = { removeOne(row) }))
+                    if (!d.open) m else m.combinedClickable(onClick = { giveTap(row) }, onLongClick = { removeOne(row) }), first?.finish)
             }
         } else {
             items(give, key = { it.key }) { row ->
@@ -157,6 +157,7 @@ private fun OpenView(container: AppContainer, state: CollectionState, d: TradeDr
                     title = giveTitle(row), meta = first?.let(::cardMeta).orEmpty(), eur = price.eur, sek = price.sek,
                     modifier = if (d.open) Modifier.clickable { giveTap(row) } else Modifier,
                     thumb = rowsView, imageUrl = if (rowsView) first?.let { container.cardImage(it, small = true) } else null,
+                    finish = first?.finish,
                 )
             }
         }
@@ -172,7 +173,7 @@ private fun OpenView(container: AppContainer, state: CollectionState, d: TradeDr
                 CardTile(getTitle(e), getPrice(e).eur, getImage(e, small = false),
                     if (!d.open) m else m.combinedClickable(onClick = { sheet = "get:${e.id}" }, onLongClick = {
                         notifier.removedGet(container, d.uuid, e, d.get.indexOfFirst { it.id == e.id }, removedText(getTitle(e)))
-                    }))
+                    }), e.draft.finish)
             }
         } else {
             items(d.get, key = { it.id }) { e ->
@@ -182,6 +183,7 @@ private fun OpenView(container: AppContainer, state: CollectionState, d: TradeDr
                     title = getTitle(e), meta = getMeta(e), eur = price.eur, sek = price.sek,
                     modifier = if (d.open) Modifier.clickable { sheet = "get:${e.id}" } else Modifier,
                     thumb = rowsView, imageUrl = if (rowsView) getImage(e, small = true) else null,
+                    finish = e.draft.finish,
                 )
             }
         }
@@ -238,7 +240,7 @@ private fun GivePicker(container: AppContainer, state: CollectionState, view: Li
                         // a dialog is too narrow for tiles: grid shows rows here
                         val thumb = view != ListView.OFF
                         CardRow("1× " + (c.name ?: "Unidentified Card"), cardMeta(c), price.eur, price.sek, Modifier.clickable { onPick(c.uuid) },
-                            thumb = thumb, imageUrl = if (thumb) container.cardImage(c, small = true) else null)
+                            thumb = thumb, imageUrl = if (thumb) container.cardImage(c, small = true) else null, finish = c.finish)
                     }
                 }
             }
@@ -276,7 +278,7 @@ private fun CompletedView(container: AppContainer, state: CollectionState, t: Co
             if (view == ListView.GRID) {
                 tileRows(cards, { "${side.name}-${it.card}" }) { tc, m ->
                     val card = state.card(tc.card)
-                    CardTile(title(card), price(tc).eur, card?.let { container.cardImage(it, small = false) }, m)
+                    CardTile(title(card), price(tc).eur, card?.let { container.cardImage(it, small = false) }, m, card?.finish)
                 }
             } else {
                 items(cards, key = { "${side.name}-${it.card}" }) { tc ->
@@ -284,7 +286,7 @@ private fun CompletedView(container: AppContainer, state: CollectionState, t: Co
                     val price = price(tc)
                     val rowsView = view == ListView.ROWS
                     CardRow(title(card), card?.let(::cardMeta).orEmpty(), price.eur, price.sek,
-                        thumb = rowsView, imageUrl = if (rowsView) card?.let { container.cardImage(it, small = true) } else null)
+                        thumb = rowsView, imageUrl = if (rowsView) card?.let { container.cardImage(it, small = true) } else null, finish = card?.finish)
                 }
             }
         }

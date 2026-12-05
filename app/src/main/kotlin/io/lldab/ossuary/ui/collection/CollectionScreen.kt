@@ -160,13 +160,13 @@ fun CollectionScreen(container: AppContainer, initialQuery: String? = null, onOp
             }
             fun click(g: Group): Modifier = if (sold) Modifier else Modifier.clickable { openUuid = g.first.uuid }
             if (view == ListView.GRID) {
-                tileRows(rows, { it.key }) { g, m -> CardTile(groupTitle(g), price(g).eur, container.cardImage(g.first, small = false), m.then(click(g))) }
+                tileRows(rows, { it.key }) { g, m -> CardTile(groupTitle(g), price(g).eur, container.cardImage(g.first, small = false), m.then(click(g)), g.first.finish) }
             } else {
                 items(rows, key = { it.key }) { g ->
                     val p = price(g)
                     val rowsView = view == ListView.ROWS
                     CardRow(groupTitle(g), meta(g), p.eur, p.sek, click(g), thumb = rowsView,
-                        imageUrl = if (rowsView) container.cardImage(g.first, small = true) else null)
+                        imageUrl = if (rowsView) container.cardImage(g.first, small = true) else null, finish = g.first.finish)
                 }
             }
         }

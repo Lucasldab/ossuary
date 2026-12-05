@@ -1,5 +1,6 @@
 package io.lldab.ossuary.ui.trades
 
+import io.lldab.ossuary.ui.MarkedTitle
 import io.lldab.ossuary.ui.TermButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -59,7 +60,8 @@ fun GiveSheet(
     val next = nextAlike(state, line)
     ModalBottomSheet(onDismissRequest = onDismiss, shape = androidx.compose.ui.graphics.RectangleShape) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(cardLine(first), style = MaterialTheme.typography.titleMedium)
+            val name = first.name ?: "Unidentified Card"
+            MarkedTitle(name, first.finish, style = MaterialTheme.typography.titleMedium, rest = cardLine(first).removePrefix(name))
             Amount(Money.totalText(Money.total(line.cards), state.rates))
             Text("from ${locationNames(line.cards, state)}", style = MaterialTheme.typography.labelSmall, color = OnSurfaceMuted)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -110,7 +112,7 @@ fun GetSheet(container: AppContainer, trade: TradeDraft, entryId: String, onDism
     fun edit(change: (GetEntry) -> GetEntry) { scope.launch { container.collection.editTrade(trade.uuid) { it.withGetEntry(e.id, change) } } }
     ModalBottomSheet(onDismissRequest = onDismiss, shape = androidx.compose.ui.graphics.RectangleShape) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(getLineText(e), style = MaterialTheme.typography.titleMedium)
+            MarkedTitle(getTitle(e), e.draft.finish, style = MaterialTheme.typography.titleMedium, rest = getLineText(e).removePrefix(getTitle(e)))
             Amount(e.price(state.rates)?.let { (if (it.approx) "≈" else "") + Money.both(it.eur * e.quantity, state.rates) } ?: "no price", softWrap = false)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Stepper(e.quantity, minusEnabled = e.quantity > 1, plusEnabled = e.quantity < 99,

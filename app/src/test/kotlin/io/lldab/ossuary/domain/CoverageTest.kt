@@ -31,6 +31,27 @@ class CoverageTest {
         assertTrue(c.shared.isEmpty())
     }
 
+    @Test fun ownedLinesCarryTheirFinish() {
+        val d = deck("d1", "M", DeckLine("Opt", 1), DeckLine("Sol Ring", 1), DeckLine("Bolt", 1), DeckLine("Ponder", 2), DeckLine("Brainstorm", 1),
+            DeckLine("Gone Foil", 1))
+        val other = deck("d2", "Z", DeckLine("Ponder", 2))
+        val cards = listOf(
+            card("Opt"),
+            card("Sol Ring").copy(finish = Finish.ETCHED),
+            card("Bolt").copy(finish = Finish.ETCHED), card("Bolt").copy(finish = Finish.FOIL), card("Bolt"),
+            card("Ponder").copy(finish = Finish.FOIL),
+            card("Gone Foil", gone = true).copy(finish = Finish.FOIL), card("Gone Foil"),
+        )
+        val c = cov(d, cards, listOf(other))
+        assertEquals(mapOf("Bolt" to Finish.FOIL, "Gone Foil" to null, "Opt" to null, "Sol Ring" to Finish.ETCHED),
+            c.owned.associate { it.name to it.finish })
+        assertEquals(listOf(Finish.FOIL), c.shared.map { it.finish })
+        assertEquals(Finish.FOIL, lineFinish(listOf(Finish.ETCHED, Finish.FOIL)))
+        assertEquals(Finish.ETCHED, lineFinish(listOf(Finish.NONFOIL, Finish.ETCHED)))
+        assertEquals(null, lineFinish(listOf(Finish.NONFOIL)))
+        assertEquals(null, lineFinish(emptyList()))
+    }
+
     @Test fun goneDoesNotCountUnconfirmedAndNamedUnidentifiedDo() {
         val d = deck("d1", "M", DeckLine("Opt", 4))
         val cards = listOf(card("Opt", gone = true), card("Opt", status = Status.UNCONFIRMED),

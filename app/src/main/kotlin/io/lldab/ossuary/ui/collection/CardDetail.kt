@@ -1,5 +1,6 @@
 package io.lldab.ossuary.ui.collection
 
+import io.lldab.ossuary.ui.MarkedTitle
 import io.lldab.ossuary.ui.TermButton
 import io.lldab.ossuary.ui.OneLine
 import io.lldab.ossuary.ui.SlimField
@@ -69,7 +70,7 @@ fun CardDetail(container: AppContainer, card: Card, onFits: ((String) -> Unit)? 
             val url = c.scryfallId?.let { container.imageUrl(it) } ?: c.uuid.takeIf { c.hasCrop }?.let { container.cropUrl(it) }
             CardImage(url, Modifier.size(width = 100.dp, height = 140.dp))
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(c.name ?: "Unidentified Card", style = MaterialTheme.typography.titleMedium)
+                MarkedTitle(c.name ?: "Unidentified Card", c.finish, style = MaterialTheme.typography.titleMedium)
                 Text(listOfNotNull(c.set?.let { "${it.uppercase()} #${c.number}" }, statusText(c.status),
                     "EN price".takeIf { c.lang != "en" }, "waiting for hearth".takeIf { c.pending }, "in trade".takeIf { giving != null }).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall, color = OnSurfaceMuted)

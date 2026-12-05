@@ -109,16 +109,18 @@ fun DeckScreen(container: AppContainer, uuid: String, onFind: (String) -> Unit, 
         }
         if (c.owned.isNotEmpty()) {
             item { OneLine("Owned", Modifier.padding(top = 12.dp, start = 6.dp), MaterialTheme.typography.titleSmall) }
-            if (view == ListView.GRID) tileRows(c.owned, { "o:" + it.name }) { r, m -> CardTile(wantedTitle(r.name, r.wanted), "", image(r.image, false), m) }
+            if (view == ListView.GRID) tileRows(c.owned, { "o:" + it.name }) { r, m -> CardTile(wantedTitle(r.name, r.wanted), "", image(r.image, false), m, r.finish) }
             else items(c.owned, key = { "o:" + it.name }) {
-                CardRow(wantedTitle(it.name, it.wanted), ownedMeta(it), "", null, thumb = rowsView, imageUrl = if (rowsView) image(it.image, true) else null)
+                CardRow(wantedTitle(it.name, it.wanted), ownedMeta(it), "", null, thumb = rowsView, imageUrl = if (rowsView) image(it.image, true) else null,
+                    finish = it.finish)
             }
         }
         if (c.shared.isNotEmpty()) {
             item { OneLine("Shared", Modifier.padding(top = 12.dp, start = 6.dp), MaterialTheme.typography.titleSmall) }
-            if (view == ListView.GRID) tileRows(c.shared, { "s:" + it.name }) { r, m -> CardTile(wantedTitle(r.name, r.wanted), "", image(r.image, false), m) }
+            if (view == ListView.GRID) tileRows(c.shared, { "s:" + it.name }) { r, m -> CardTile(wantedTitle(r.name, r.wanted), "", image(r.image, false), m, r.finish) }
             else items(c.shared, key = { "s:" + it.name }) {
-                CardRow(wantedTitle(it.name, it.wanted), sharedMeta(it), "", null, thumb = rowsView, imageUrl = if (rowsView) image(it.image, true) else null)
+                CardRow(wantedTitle(it.name, it.wanted), sharedMeta(it), "", null, thumb = rowsView, imageUrl = if (rowsView) image(it.image, true) else null,
+                    finish = it.finish)
             }
         }
         if (c.notCardNames.isNotEmpty()) {

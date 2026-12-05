@@ -19,11 +19,27 @@ data class MissingRow(val name: String, val wanted: Int, val owned: Int, val pri
     val costEur: Double? get() = priceEur?.let { Math.round(it * short * 100) / 100.0 }
 }
 
-/** A Card name the Collection has; [elsewhere]: the Deck names a Location and fewer of the Cards it counts are there. */
-data class OwnedRow(val name: String, val wanted: Int, val owned: Int, val places: List<Place>, val elsewhere: Boolean, val image: String? = null)
+/**
+ * A Card name the Collection has; [elsewhere]: the Deck names a Location and fewer of the Cards it counts are there.
+ * [finish]: the line's mark, see [lineFinish].
+ */
+data class OwnedRow(
+    val name: String, val wanted: Int, val owned: Int, val places: List<Place>, val elsewhere: Boolean, val image: String? = null,
+    val finish: Finish? = null,
+)
 
 /** A Card name this Deck counts only with Cards other Decks want too: [wantedAll] by every Deck, [others] their names. */
-data class SharedRow(val name: String, val wanted: Int, val owned: Int, val wantedAll: Int, val others: List<String>, val places: List<Place>, val image: String? = null)
+data class SharedRow(
+    val name: String, val wanted: Int, val owned: Int, val wantedAll: Int, val others: List<String>, val places: List<Place>,
+    val image: String? = null, val finish: Finish? = null,
+)
+
+/** The mark of a line its owned Cards cover: foil if one of them is foil, else etched if one is etched, else none. */
+fun lineFinish(finishes: List<Finish>): Finish? = when {
+    Finish.FOIL in finishes -> Finish.FOIL
+    Finish.ETCHED in finishes -> Finish.ETCHED
+    else -> null
+}
 
 data class Coverage(
     /** Cards of the Deck the Collection covers (Shared ones included, uncounted basic lands too) … */
@@ -83,11 +99,12 @@ fun coverage(deck: Deck, decks: List<Deck>, cards: List<Card>, locationName: (St
         if (o < w.quantity) missing += MissingRow(w.name, w.quantity, o, w.price, image)
         if (o == 0) continue
         val placesOf = places(mine, deck.location, locationName)
+        val finish = lineFinish(mine.map { it.finish })
         if (also.isNotEmpty() && o < all) {
-            shared += SharedRow(w.name, w.quantity, o, all, also.map { it.first }, placesOf, image)
+            shared += SharedRow(w.name, w.quantity, o, all, also.map { it.first }, placesOf, image, finish)
         } else {
             val here = deck.location?.let { loc -> mine.count { it.location == loc } }
-            ownedRows += OwnedRow(w.name, w.quantity, o, placesOf, elsewhere = here != null && here < minOf(w.quantity, o), image)
+            ownedRows += OwnedRow(w.name, w.quantity, o, placesOf, elsewhere = here != null && here < minOf(w.quantity, o), image, finish)
         }
     }
     return Coverage(

@@ -1,5 +1,6 @@
 package io.lldab.ossuary.ui.scan
 
+import io.lldab.ossuary.ui.MarkedTitle
 import io.lldab.ossuary.ui.MenuChip
 import io.lldab.ossuary.ui.TermButton
 import android.Manifest
@@ -249,7 +250,7 @@ fun ScanScreen(container: AppContainer) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 CardImage(s.printing?.let { container.imageUrl(it.scryfallId) }, Modifier.size(width = 110.dp, height = 153.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(s.name, style = MaterialTheme.typography.titleMedium)
+                    MarkedTitle(s.name, s.finish, style = MaterialTheme.typography.titleMedium)
                     Text(
                         when {
                             s.loading -> "Asking hearth…"

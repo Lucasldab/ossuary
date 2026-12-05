@@ -29,7 +29,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import io.lldab.ossuary.domain.Finish
 import io.lldab.ossuary.domain.ListView
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.unit.em
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.BorderStroke
@@ -90,6 +99,44 @@ fun Amount(
 @Composable
 fun OneLine(text: String, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.bodyMedium, color: Color = Color.Unspecified) {
     Text(text, modifier = modifier, style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+
+fun finishGlyph(f: Finish?): String? = when (f) { Finish.FOIL -> "✦"; Finish.ETCHED -> "✧"; else -> null }
+
+val FoilBrush = Brush.horizontalGradient(listOf(
+    Color(0xFFFF4D4D), Color(0xFFFFA64D), Color(0xFFFFF04D), Color(0xFF4DFF88),
+    Color(0xFF4DE1FF), Color(0xFF4D7BFF), Color(0xFFB04DFF),
+))
+val EtchedBrush = Brush.horizontalGradient(listOf(Color(0xFFB8B8C0), Color.White, Color(0xFFB8B8C0)))
+
+/** The finish mark after a Card's name: a rainbow ✦ for foil, a silver ✧ for etched, nothing for non-foil. */
+@Composable
+fun FinishMark(f: Finish?, style: TextStyle = LocalTextStyle.current, modifier: Modifier = Modifier) {
+    val glyph = finishGlyph(f) ?: return
+    Text(glyph, modifier.padding(start = 4.dp), style = style.copy(brush = if (f == Finish.FOIL) FoilBrush else EtchedBrush),
+        maxLines = 1, softWrap = false)
+}
+
+/** [OneLine] with the [finish] mark after it: only the text is cut with …, the mark always shows. */
+@Composable
+fun MarkedLine(
+    text: String, finish: Finish?, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.bodyMedium,
+    color: Color = Color.Unspecified,
+) {
+    if (finishGlyph(finish) == null) return OneLine(text, modifier, style, color)
+    Row(modifier) {
+        OneLine(text, Modifier.weight(1f, fill = false).alignByBaseline(), style, color)
+        FinishMark(finish, style, Modifier.alignByBaseline())
+    }
+}
+
+/** A title that wraps, the [finish] mark right after [name] (in the text flow), then [rest] ("· MH3 #250 · foil"). */
+@Composable
+fun MarkedTitle(name: String, finish: Finish?, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.titleMedium, rest: String = "") {
+    if (finishGlyph(finish) == null) return Text(name + rest, modifier, style = style)
+    val text = buildAnnotatedString { append(name); appendInlineContent("mark", finishGlyph(finish)!!); append(rest) }
+    val mark = InlineTextContent(Placeholder(1.4.em, 1.em, PlaceholderVerticalAlign.TextCenter)) { FinishMark(finish, style) }
+    Text(text, modifier, style = style, inlineContent = mapOf("mark" to mark))
 }
 
 /** A card image from hearth (cached by Coil), or an empty card-shaped box. */
@@ -343,6 +390,7 @@ fun CardRow(
     modifier: Modifier = Modifier,
     thumb: Boolean = false,
     imageUrl: String? = null,
+    finish: Finish? = null,
 ) {
     Column(modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().heightIn(min = if (thumb) 52.dp else 44.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -352,7 +400,7 @@ fun CardRow(
           }
           Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
             Row(verticalAlignment = Alignment.Bottom) {
-                OneLine(title, Modifier.weight(1f), MaterialTheme.typography.bodyMedium)
+                MarkedLine(title, finish, Modifier.weight(1f), MaterialTheme.typography.bodyMedium)
                 Text(eur, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodySmall, color = Bone, softWrap = false, maxLines = 1)
             }
             Row(verticalAlignment = Alignment.Bottom) {
@@ -379,10 +427,10 @@ fun ViewMenu(view: ListView, onSelect: (ListView) -> Unit) {
 
 /** A grid tile: the Card's face, its title and its Price, each on one line. */
 @Composable
-fun CardTile(title: String, eur: String, imageUrl: String?, modifier: Modifier = Modifier) {
+fun CardTile(title: String, eur: String, imageUrl: String?, modifier: Modifier = Modifier, finish: Finish? = null) {
     Column(modifier) {
         CardImage(imageUrl, Modifier.fillMaxWidth().aspectRatio(488f / 680f))
-        OneLine(title, style = MaterialTheme.typography.labelSmall)
+        MarkedLine(title, finish, style = MaterialTheme.typography.labelSmall)
         Text(eur, style = MaterialTheme.typography.labelSmall, color = Bone, softWrap = false, maxLines = 1)
     }
 }
