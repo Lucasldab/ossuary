@@ -47,6 +47,16 @@ data class Card(
     @SerialName("type_line") val typeLine: String? = null,
     /** A legendary creature, or its rules text says it can be your commander. */
     val commander: Boolean = false,
+    /** The Cost in EUR; null while unknown, or while its Lot is still open (v0.5). */
+    @SerialName("cost_eur") val costEur: Double? = null,
+    /** The Cost as entered; a Lot share in the Lot's currency, a Trade share in EUR. */
+    @SerialName("cost_amount") val costAmount: Double? = null,
+    @SerialName("cost_currency") val costCurrency: Currency? = null,
+    @SerialName("cost_source") val costSource: CostSource = CostSource.UNKNOWN,
+    /** The Lot this Card came in, or null. */
+    val lot: String? = null,
+    /** What it was sold for when it went Gone, in EUR (a Give side Card: its Trade value). */
+    @SerialName("sold_eur") val soldEur: Double? = null,
     /** Shown from this phone's outbox, not yet in a snapshot from hearth. */
     @Transient val pending: Boolean = false,
 )
@@ -54,9 +64,9 @@ data class Card(
 @Serializable
 data class Location(val uuid: String, val name: String)
 
-/** The ECB reference rates hearth used: EUR → USD and EUR → SEK, and their date. */
+/** The ECB reference rates hearth used: EUR → USD and EUR → SEK (and EUR → BRL when the ECB had it), and their date. */
 @Serializable
-data class Rates(val date: String, @SerialName("USD") val usd: Double, @SerialName("SEK") val sek: Double)
+data class Rates(val date: String, @SerialName("USD") val usd: Double, @SerialName("SEK") val sek: Double, @SerialName("BRL") val brl: Double? = null)
 
 @Serializable
 data class Snapshot(
@@ -66,6 +76,7 @@ data class Snapshot(
     @SerialName("scan_location") val scanLocation: String? = null,
     val trades: List<CompletedTrade> = emptyList(),
     val decks: List<Deck> = emptyList(),
+    val lots: List<Lot> = emptyList(),
 )
 
 @Serializable
@@ -181,3 +192,44 @@ data class Deck(
 /** A Deck's name before it has one of its own: "Archidekt 28713714" or "Pasted Deck". */
 fun deckSourceName(source: String): String =
     if (source.startsWith(Deck.ARCHIDEKT)) "Archidekt ${source.removePrefix(Deck.ARCHIDEKT)}" else "Pasted Deck"
+
+/** The currency a Cost, a Lot or a sale price was typed in; kr and R$ convert at the ECB rate of their day. */
+@Serializable
+enum class Currency(val symbol: String) {
+    @SerialName("EUR") EUR("€"),
+    @SerialName("SEK") SEK("kr"),
+    @SerialName("BRL") BRL("R$"),
+}
+
+/** Where a Card's Cost came from (cards.cost_source). */
+@Serializable
+enum class CostSource {
+    @SerialName("bought") BOUGHT,
+    @SerialName("lot") LOT,
+    @SerialName("trade") TRADE,
+    @SerialName("unknown") UNKNOWN,
+}
+
+/** An amount as typed: "65 kr" is Typed(65.0, SEK). */
+@Serializable
+data class Typed(val amount: Double, val currency: Currency)
+
+/** An amount and the day (yyyy-MM-dd) it was typed, whose ECB rate hearth converts it at. */
+@Serializable
+data class Paid(val amount: Double, val currency: Currency, val on: String)
+
+/** A Lot, as hearth's /api/collection reports it (serve.lot_json): one amount for the Cards added while it was open. */
+@Serializable
+data class Lot(
+    val uuid: String,
+    val label: String,
+    val amount: Double,
+    val currency: Currency,
+    @SerialName("amount_eur") val amountEur: Double? = null,
+    @SerialName("opened_at") val openedAt: String,
+    @SerialName("closed_at") val closedAt: String? = null,
+    /** Shown from this phone's outbox, not yet in a snapshot from hearth. */
+    @Transient val pending: Boolean = false,
+) {
+    val open: Boolean get() = closedAt == null
+}

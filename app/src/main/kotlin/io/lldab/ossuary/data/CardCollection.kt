@@ -13,6 +13,10 @@ import io.lldab.ossuary.domain.DeckSpec
 import io.lldab.ossuary.domain.Finish
 import io.lldab.ossuary.domain.GetEntry
 import io.lldab.ossuary.domain.Location
+import io.lldab.ossuary.domain.Lot
+import io.lldab.ossuary.domain.LotSpec
+import io.lldab.ossuary.domain.Money
+import io.lldab.ossuary.domain.Paid
 import io.lldab.ossuary.domain.NewCard
 import io.lldab.ossuary.domain.OssuaryJson
 import io.lldab.ossuary.domain.Printing
@@ -20,6 +24,7 @@ import io.lldab.ossuary.domain.Rates
 import io.lldab.ossuary.domain.Snapshot
 import io.lldab.ossuary.domain.Status
 import io.lldab.ossuary.domain.TradeDraft
+import io.lldab.ossuary.domain.Typed
 import io.lldab.ossuary.domain.cardUuid
 import io.lldab.ossuary.domain.deckSourceName
 import io.lldab.ossuary.domain.label
@@ -61,6 +66,8 @@ data class CollectionState(
     val trades: List<CompletedTrade> = emptyList(),
     /** hearth's Decks, with the outbox on top. */
     val decks: List<Deck> = emptyList(),
+    /** Lots, oldest first; at most one open. */
+    val lots: List<Lot> = emptyList(),
     /** The open Trade whose Get side Scan adds to; null: Scan adds to the Collection. */
     val scanTrade: String? = null,
     /** False only until the first read of the database: "not found" is not known yet. */
@@ -72,6 +79,11 @@ data class CollectionState(
     fun draft(uuid: String): TradeDraft? = drafts.find { it.uuid == uuid }
     fun trade(uuid: String): CompletedTrade? = trades.find { it.uuid == uuid }
     fun deck(uuid: String): Deck? = decks.find { it.uuid == uuid }
+    /** The Lot new Cards join, or null. */
+    val openLot: Lot? get() = lots.find { it.open }
+    fun lot(uuid: String): Lot? = lots.find { it.uuid == uuid }
+    /** The Cards that came in [lot], Gone ones included. */
+    fun lotSize(lot: String): Int = cards.count { it.lot == lot }
     /** The Trade on this phone whose Give side holds [card] ("in trade"), or null. */
     fun tradeGiving(card: String): TradeDraft? = drafts.find { card in it.give }
 }
@@ -124,6 +136,7 @@ class CardCollection(
             drafts = drafts,
             trades = view.trades,
             decks = view.decks,
+            lots = view.lots,
             scanTrade = scanTrade?.takeIf { s -> drafts.any { it.uuid == s && it.open } },
             loaded = true,
         )
@@ -136,7 +149,7 @@ class CardCollection(
         require(quantity >= 1) { "quantity must be at least 1" }
         val uuids = List(quantity) { newId() }
         val label = draft.printing?.let { "${draft.name} (${it.set.uppercase()} #${it.number})" } ?: draft.name
-        enqueue(uuids.map { Command.Add(newId(), draft.toNewCard(it)) }, draft.printing, "Add ${quantity}× $label")
+        enqueue(uuids.map { Command.Add(newId(), draft.toNewCard(it, today())) }, draft.printing, "Add ${quantity}× $label")
         return uuids
     }
 
@@ -171,9 +184,36 @@ class CardCollection(
         enqueue(listOf(Command.Move(newId(), card, location)), null,
             "Move ${nameOf(card)} to ${current().locationName(location) ?: "another Location"}")
 
-    suspend fun markGone(card: String) = enqueue(listOf(Command.Gone(newId(), card)), null, "${nameOf(card)}: Gone")
+    /** Today on this phone (yyyy-MM-dd): the day a typed amount converts at. */
+    fun today(): String = clock().take(10)
+
+    /** Mark a Card Gone, with what it was sold for when known. */
+    suspend fun markGone(card: String, sold: Typed? = null) = enqueue(
+        listOf(Command.Gone(newId(), card, sold?.let { Paid(it.amount, it.currency, today()) })), null,
+        "${nameOf(card)}: Gone" + (sold?.let { ", sold for ${Money.typed(it.amount, it.currency)}" } ?: ""),
+    )
 
     suspend fun discard(card: String) = enqueue(listOf(Command.Discard(newId(), card)), null, "Discard ${nameOf(card)}")
+
+    /** What was paid for a Card, or (null) its Cost is unknown. A Cost set here takes the Card out of its Lot. */
+    suspend fun setCost(card: String, cost: Typed?) = enqueue(
+        listOf(Command.SetCost(newId(), card, cost?.let { Paid(it.amount, it.currency, today()) })), null,
+        "${nameOf(card)}: " + (cost?.let { "paid ${Money.typed(it.amount, it.currency)}" } ?: "Cost unknown"),
+    )
+
+    /** Open a Lot; every Card added until it closes joins it. Null while another Lot is open. */
+    suspend fun openLot(label: String, cost: Typed): String? {
+        if (current().openLot != null) return null
+        val uuid = newId()
+        val name = label.trim().ifEmpty { "Lot" }
+        enqueue(listOf(Command.OpenLot(newId(), LotSpec(uuid, name, cost.amount, cost.currency, today()))), null,
+            "Open Lot $name, ${Money.typed(cost.amount, cost.currency)}")
+        return uuid
+    }
+
+    /** Close a Lot: hearth splits its amount across its Cards by their Prices today. */
+    suspend fun closeLot(lot: String) =
+        enqueue(listOf(Command.CloseLot(newId(), lot)), null, "Close Lot ${current().lot(lot)?.label ?: "a Lot"}")
 
     /**
      * A new Location; returns its uuid. A Location with the same name (case and surrounding

@@ -5,6 +5,7 @@ import kotlinx.serialization.json.JsonElement
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CommandsTest {
@@ -130,5 +131,53 @@ class CommandsTest {
         assertNull(Deck("d2", "Z", Deck.PASTED).archidektId)
         assertEquals("Archidekt 28713714", deckSourceName("archidekt:28713714"))
         assertEquals("Pasted Deck", deckSourceName(Deck.PASTED))
+    }
+
+    // The Cost shapes cardslib/ledger.py reads (v0.5).
+    @Test fun costCommands() {
+        val paid = Paid(25.0, Currency.SEK, "2026-12-05")
+        assertEquals(json("""{"id":"k1","type":"add","card":{"uuid":"c1","name":"Opt","status":"unconfirmed","finish":"nonfoil",
+                "condition":"NM","lang":"en","location":"loc-1","cost":{"amount":25.0,"currency":"SEK","on":"2026-12-05"}}}"""),
+            encoded(Command.Add("k1", NewCard("c1", "Opt", Status.UNCONFIRMED, Finish.NONFOIL, Condition.NM, "en", "loc-1", cost = paid))))
+        assertEquals(json("""{"id":"k2","type":"add","card":{"uuid":"c2","name":"Opt","status":"unconfirmed","finish":"nonfoil",
+                "condition":"NM","lang":"en","location":"loc-1","lot":"L1"}}"""),
+            encoded(Command.Add("k2", NewCard("c2", "Opt", Status.UNCONFIRMED, Finish.NONFOIL, Condition.NM, "en", "loc-1", lot = "L1"))))
+        assertEquals(json("""{"id":"k3","type":"set_cost","card":"c1","cost":{"amount":25.0,"currency":"SEK","on":"2026-12-05"}}"""),
+            encoded(Command.SetCost("k3", "c1", paid)))
+        assertEquals(json("""{"id":"k4","type":"set_cost","card":"c1"}"""), encoded(Command.SetCost("k4", "c1")))
+        assertEquals(json("""{"id":"k5","type":"gone","card":"c1","sold":{"amount":6.5,"currency":"EUR","on":"2026-12-05"}}"""),
+            encoded(Command.Gone("k5", "c1", Paid(6.5, Currency.EUR, "2026-12-05"))))
+        assertEquals(json("""{"id":"k6","type":"open_lot","lot":{"uuid":"L1","label":"Play Booster","amount":65.0,"currency":"SEK","on":"2026-12-05"}}"""),
+            encoded(Command.OpenLot("k6", LotSpec("L1", "Play Booster", 65.0, Currency.SEK, "2026-12-05"))))
+        assertEquals(json("""{"id":"k7","type":"close_lot","lot":"L1"}"""), encoded(Command.CloseLot("k7", "L1")))
+        assertEquals("c1", Command.SetCost("k", "c1").cardUuid)
+        assertNull(Command.OpenLot("k", LotSpec("L1", "x", 1.0, Currency.EUR, "2026-12-05")).cardUuid)
+        assertNull(Command.CloseLot("k", "L1").cardUuid)
+    }
+
+    @Test fun snapshotDecodesCostsAndLots() {
+        val s = OssuaryJson.decodeFromString(Snapshot.serializer(), """
+            {"cards":[{"uuid":"c1","status":"confirmed","name":"Opt","location":"loc-1","scanned_at":"2026-12-05T12:00:00",
+               "cost_eur":2.23,"cost_amount":25.0,"cost_currency":"SEK","cost_source":"bought","lot":null,"sold_eur":null}],
+             "locations":[],"rates":{"date":"2026-12-04","USD":1.08,"SEK":11.2,"BRL":6.1},"scan_location":null,
+             "lots":[{"uuid":"L1","label":"Play Booster","amount":65.0,"currency":"SEK","amount_eur":5.8,
+                      "opened_at":"2026-12-05T10:00:00","closed_at":null}]}""")
+        val c = s.cards.single()
+        assertEquals(CostSource.BOUGHT, c.costSource)
+        assertEquals(Currency.SEK, c.costCurrency)
+        assertEquals(6.1, s.rates!!.brl!!, 0.0)
+        assertTrue(s.lots.single().open)
+        val old = OssuaryJson.decodeFromString(Card.serializer(), """{"uuid":"c","status":"confirmed","location":"l","scanned_at":"2026-12-05T12:00:00"}""")
+        assertEquals(CostSource.UNKNOWN, old.costSource)
+        assertNull(old.costEur)
+    }
+
+    @Test fun aDraftSendsItsCostOnlyWithADay() {
+        val d = CardDraft("Opt", null, Status.UNCONFIRMED, Finish.NONFOIL, Condition.NM, "en", "loc-1", paid = Typed(25.0, Currency.SEK))
+        assertEquals(Paid(25.0, Currency.SEK, "2026-12-05"), d.toNewCard("c1", "2026-12-05").cost)
+        assertNull(d.toNewCard("c1").cost)   // a Trade's Get side: the Trade sets the Cost
+        val inLot = d.copy(lot = "L1").toNewCard("c1", "2026-12-05")
+        assertNull(inLot.cost)
+        assertEquals("L1", inLot.lot)
     }
 }
