@@ -45,6 +45,20 @@ How much of a **Deck** the **Collection** already has, where those **Cards** are
 the rest would cost.
 _Avoid_: completion, progress
 
+**Cost**:
+What was given to get a **Card**: money paid, its share of a **Lot**, or its share of a
+**Trade**; unknown unless recorded.
+_Avoid_: purchase price, cost basis
+
+**Lot**:
+Several **Cards** got for one amount, such as an opened booster or a collection bought
+whole; the amount is split across them by **Price**.
+_Avoid_: batch, bundle
+
+**Gain**:
+A **Card**'s **Price** today (or its sale price once **Gone**) minus its **Cost**.
+_Avoid_: profit (for a single Card), ROI
+
 ## Identifying
 
 **Scan**:
