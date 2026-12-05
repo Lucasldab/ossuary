@@ -11,6 +11,8 @@ import io.lldab.ossuary.domain.Prices
 import io.lldab.ossuary.domain.Printing
 import io.lldab.ossuary.domain.Side
 import io.lldab.ossuary.domain.Status
+import io.lldab.ossuary.domain.TradeDraft
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -169,6 +171,21 @@ class TradesTest {
         assertNull(state().draft(t))
     }
 
+    @Test fun aDeletedTradeComesBackWithTheSameContents() = runTest {
+        owned()
+        val t = collection.newTrade()
+        collection.give(t, "c1")
+        collection.addGet(t, optDraft(), 2)
+        collection.editTrade(t) { it.copy(name = "Erik") }
+        val d = state().draft(t)!!
+        collection.deleteTrade(t)
+        assertNull(state().draft(t))
+        collection.restoreTrade(d)
+        assertEquals(d, state().draft(t))
+        collection.restoreTrade(d.copy(name = "other"))
+        assertEquals("Erik", state().draft(t)!!.name)
+    }
+
     @Test fun undoBringsTheGiveSideBack() = runTest {
         owned()
         val t = collection.newTrade()
@@ -254,5 +271,58 @@ class TradesTest {
         collection.sync()
         collection.deleteTrade(t)
         assertTrue(collection.give(collection.newTrade(), "c1"))
+    }
+
+    @Test fun undoingTheSnackbarReopensTheTradeAsItWas() = runTest {
+        owned()
+        val t = collection.newTrade()
+        collection.give(t, "c1")
+        collection.addGet(t, optDraft(), 2)
+        collection.editTrade(t) { it.copy(name = "Erik", note = "n", getCashSek = 50) }
+        val d = state().draft(t)!!
+        collection.complete(t)
+        collection.sync()
+        collection.reopenTrade(d)
+        assertEquals(d, state().draft(t))
+        assertNull(state().trade(t))
+        collection.sync()
+        assertEquals(d, state().draft(t))
+        assertTrue(hearth.trades.isEmpty())
+        assertTrue(collection.complete(t))
+        collection.sync()
+        assertEquals(1, hearth.trades.size)
+    }
+
+    @Test fun awaitStateWaitsForTheDraftAndGivesUp() = runTest {
+        val flow = kotlinx.coroutines.flow.MutableStateFlow(CollectionState())
+        assertFalse(flow.awaitState(timeoutMs = 50) { it.draft("x") != null })
+        val d = TradeDraft(uuid = "x", createdAt = "2026-12-05T10:00:00")
+        val waiter = async { flow.awaitState { it.draft("x") != null } }
+        flow.value = CollectionState(drafts = listOf(d))
+        assertTrue(waiter.await())
+    }
+
+    @Test fun giveWhySaysWhyACardCannotJoin() = runTest {
+        owned()
+        val a = collection.newTrade()
+        val b = collection.newTrade()
+        assertNull(collection.giveWhy(a, "c1"))
+        assertEquals("Dross Harvester is on another Trade's Give side", collection.giveWhy(b, "c1"))
+        assertEquals("a Card is no longer in the Collection", collection.giveWhy(b, "nope"))
+    }
+
+    @Test fun restoringADeletedTradeLeavesOutCardsTakenMeanwhile() = runTest {
+        owned()
+        val a = collection.newTrade()
+        collection.give(a, "c1")
+        collection.give(a, "c2")
+        val d = state().draft(a)!!
+        collection.deleteTrade(a)
+        val b = collection.newTrade()
+        collection.give(b, "c1")
+        val why = collection.restoreTrade(d)
+        assertEquals(listOf("Dross Harvester is on another Trade's Give side"), why)
+        assertEquals(listOf("c2"), state().draft(a)!!.give)
+        assertEquals(listOf("c1"), state().draft(b)!!.give)
     }
 }

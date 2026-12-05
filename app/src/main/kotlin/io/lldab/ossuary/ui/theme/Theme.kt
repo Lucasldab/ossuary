@@ -28,13 +28,13 @@ internal val OssuaryColorScheme = darkColorScheme(
     error = ErrorRed,
 )
 
-// Square corners everywhere; 2 dp is the most anything gets.
+// Square corners everywhere; sheets and dialogs too.
 private val SquareShapes = Shapes(
     extraSmall = RoundedCornerShape(0.dp),
     small = RoundedCornerShape(0.dp),
-    medium = RoundedCornerShape(2.dp),
-    large = RoundedCornerShape(2.dp),
-    extraLarge = RoundedCornerShape(2.dp),
+    medium = RoundedCornerShape(0.dp),
+    large = RoundedCornerShape(0.dp),
+    extraLarge = RoundedCornerShape(0.dp),
 )
 
 @Composable

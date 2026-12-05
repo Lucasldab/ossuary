@@ -20,11 +20,11 @@ fun alikeKey(c: Card): String {
 
 /** The Collection's sort choice; PRICE_HIGH is the v0.1 order and the default. */
 enum class Sort(val label: String) {
-    PRICE_HIGH("Price high to low"),
-    PRICE_LOW("Price low to high"),
+    PRICE_HIGH("Price ↓"),
+    PRICE_LOW("Price ↑"),
     NAME("Name"),
-    NEWEST("Newest scanned"),
-    SET_NUMBER("Set + number"),
+    NEWEST("Newest"),
+    SET_NUMBER("Set #"),
 }
 
 /** The Collection's rows: owned Cards only, filtered by the search box and Location, grouped, sorted. Every Unidentified Card is its own row. */
@@ -77,13 +77,20 @@ fun groupContaining(cards: List<Card>, query: String, location: String?, uuid: S
     groups(cards, query, location).find { g -> g.cards.any { it.uuid == uuid } }
         ?: groups(cards, "", null).find { g -> g.cards.any { it.uuid == uuid } }
 
-fun groupLabel(g: Group): String {
+fun groupLabel(g: Group): String = (listOf(groupTitle(g)) + groupMetaParts(g)).joinToString(" · ")
+
+/** "2× Opt": quantity and name. */
+fun groupTitle(g: Group): String = "${g.cards.size}× ${g.first.name ?: "Unidentified Card"}"
+
+private fun groupMetaParts(g: Group): List<String> {
     val c = g.first
     return listOfNotNull(
-        "${g.cards.size}× ${c.name ?: "Unidentified Card"}",
         c.set?.let { "${it.uppercase()} #${c.number}" },
         c.finish.takeIf { it != Finish.NONFOIL }?.label,
         c.condition.name,
         c.lang.uppercase().takeIf { c.lang != "en" },
-    ).joinToString(" · ")
+    )
 }
+
+/** "MH3 #1 · foil · LP · JA": the rest of [groupLabel]. */
+fun groupMeta(g: Group): String = groupMetaParts(g).joinToString(" · ")

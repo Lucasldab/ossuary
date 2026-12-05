@@ -39,6 +39,17 @@ data class TradeSpec(
     val get: List<NewCard> = emptyList(),
 )
 
+/** A new Deck as the phone sends it (ledger._add_deck): cards only for a pasted one; hearth reads Archidekt itself. */
+@Serializable
+data class DeckSpec(
+    val uuid: String,
+    val name: String? = null,
+    val source: String,
+    val location: String? = null,
+    @SerialName("basic_lands") val basicLands: Boolean = false,
+    val cards: List<DeckLine> = emptyList(),
+)
+
 /** One change, with its own id: hearth applies an id at most once (spec D6). */
 @Serializable
 sealed interface Command {
@@ -73,9 +84,28 @@ sealed interface Command {
 
     @Serializable @SerialName("undo_trade")
     data class UndoTrade(override val id: String, val trade: String) : Command
+
+    @Serializable @SerialName("add_deck")
+    data class AddDeck(override val id: String, val deck: DeckSpec) : Command
+
+    @Serializable @SerialName("refresh_deck")
+    data class RefreshDeck(override val id: String, val deck: String) : Command
+
+    /** Every setting at once; a null location clears it (ledger: absent means none). */
+    @Serializable @SerialName("set_deck")
+    data class SetDeck(
+        override val id: String,
+        val deck: String,
+        val name: String,
+        val location: String? = null,
+        @SerialName("basic_lands") val basicLands: Boolean = false,
+    ) : Command
+
+    @Serializable @SerialName("delete_deck")
+    data class DeleteDeck(override val id: String, val deck: String) : Command
 }
 
-/** The Card a command is about, or null for a Location or Trade command. */
+/** The Card a command is about, or null for a Location, Trade or Deck command. */
 val Command.cardUuid: String?
     get() = when (this) {
         is Command.Add -> card.uuid
@@ -85,7 +115,7 @@ val Command.cardUuid: String?
         is Command.Move -> card
         is Command.Gone -> card
         is Command.Discard -> card
-        is Command.AddLocation, is Command.CompleteTrade, is Command.UndoTrade -> null
+        is Command.AddLocation, is Command.CompleteTrade, is Command.UndoTrade, is Command.AddDeck, is Command.RefreshDeck, is Command.SetDeck, is Command.DeleteDeck -> null
     }
 
 /** hearth's answer to one command: applied | duplicate | refused (with reason) | retry. */

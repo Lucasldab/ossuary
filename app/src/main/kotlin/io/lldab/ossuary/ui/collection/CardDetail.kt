@@ -1,5 +1,6 @@
 package io.lldab.ossuary.ui.collection
 
+import io.lldab.ossuary.ui.TermButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,7 +12,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -64,26 +64,25 @@ fun CardDetail(container: AppContainer, card: Card, onFits: ((String) -> Unit)? 
             }
         }
         // Gone Cards never open here: the Collection lists owned Cards only (v0.1 has no history screen).
-        OutlinedButton(onClick = { picking = true }) { Text(if (c.name == null) "Name it" else "Change printing") }
+        TermButton(if (c.name == null) "Name it" else "Change printing", { picking = true })
         val fits = fitsQuery(c)
-        if (fits != null && onFits != null) OutlinedButton(onClick = { onFits(fits) }) { Text("Fits this commander") }
+        if (fits != null && onFits != null) TermButton("Fits this commander", { onFits(fits) })
         ChoiceRow(Finish.entries.toList(), c.finish, { it.label }) { f -> scope.launch { container.collection.setFinish(c.uuid, f) } }
         ChoiceRow(Condition.entries.toList(), c.condition, { it.name }) { k -> scope.launch { container.collection.setCondition(c.uuid, k) } }
-        Row {
-            Text("Location", Modifier.padding(top = 12.dp), color = OnSurfaceMuted)
+        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             LocationMenu(state.locations, c.location, onSelect = { uuid ->
                 uuid?.let { scope.launch { container.collection.move(c.uuid, it) } }
             }, allowAll = false, onNew = null)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { ask = Ask.GONE }) { Text("Mark Gone") }
-            OutlinedButton(onClick = { ask = Ask.DISCARD }) { Text("Discard") }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            TermButton("Mark Gone", { ask = Ask.GONE })
+            TermButton("Discard", { ask = Ask.DISCARD })
             if (giving != null) {
                 Text("in trade: ${giving.label}", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.labelSmall, color = OnSurfaceMuted)
             } else {
                 var choose by remember { mutableStateOf(false) }
                 Box {
-                    OutlinedButton(onClick = { choose = true }) { Text("Add to a Trade") }
+                    TermButton("Add to a Trade", { choose = true })
                     DropdownMenu(expanded = choose, onDismissRequest = { choose = false }) {
                         for (t in state.drafts.filter { it.open }) DropdownMenuItem(text = { Text(t.label) }, onClick = {
                             choose = false
@@ -108,7 +107,7 @@ fun CardDetail(container: AppContainer, card: Card, onFits: ((String) -> Unit)? 
 
     ask?.let { a ->
         AlertDialog(
-            onDismissRequest = { ask = null },
+            onDismissRequest = { ask = null }, shape = androidx.compose.ui.graphics.RectangleShape,
             title = { Text(if (a == Ask.GONE) "Mark Gone?" else "Discard?") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

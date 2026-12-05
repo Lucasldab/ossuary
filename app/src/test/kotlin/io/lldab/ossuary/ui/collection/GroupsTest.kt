@@ -111,4 +111,12 @@ class GroupsTest {
         assertEquals("2× Opt · MH3 #1 · foil · LP · JA", groupLabel(g))
         assertEquals(2.0, g.total.eur, 0.0)
     }
+
+    @Test fun titleAndMetaOfAGroup() {
+        val g = groups(listOf(card("Opt", finish = Finish.FOIL, condition = Condition.LP, lang = "ja"), card("Opt", finish = Finish.FOIL, condition = Condition.LP, lang = "ja")), "", null).single()
+        assertEquals("2× Opt", groupTitle(g))
+        assertEquals("MH3 #1 · foil · LP · JA", groupMeta(g))
+        val plain = groups(listOf(card(null, id = null, status = Status.UNIDENTIFIED, set = "", number = "")), "", null).single()
+        assertEquals("1× Unidentified Card", groupTitle(plain))
+    }
 }

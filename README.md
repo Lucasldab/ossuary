@@ -21,12 +21,23 @@ menu orders the rows by Price, name, newest scanned or Set and number, and a com
 the synced Collection, so it works offline; Cards hearth has not described yet are counted
 as waiting for colours.
 
+## Decks
+
+A Deck comes from an Archidekt link (or deck id) or from a pasted list in the usual
+`1x Name (SET) 123` shapes, with `Commander` and `Sideboard` headings. Its screen shows
+what is Missing with the cheapest prices, what is Owned and in which Location, and what is
+Shared with other Decks; basic lands are left out unless the Deck counts them. The server
+re-reads Archidekt Decks once a day with the prices, and Find in Collection searches the
+Collection for the commander's colour identity. Decks travel with the Collection, so they
+work offline; deleting one can be undone for a few seconds (an Archidekt Deck is then read
+again).
+
 ## Trades
 
 The Trades tab keeps a Trade as two sides: Cards you give from the Collection and Cards
 you get (scanned straight onto the Get side), with cash in SEK on either side and the
 difference shown as it changes. Until it completes, tapping a line changes its quantity
-or Printing (and, on the Get side, its Finish and condition). An open Trade lives only on
+or Printing (and, on the Get side, its Finish and condition) or removes it. An open Trade lives only on
 the phone. Complete sends it
 to the server as one change: the Give side becomes Gone, the Get side joins the
 Collection, and each side's value is frozen at that day's prices. If the server refuses

@@ -1,0 +1,88 @@
+package io.lldab.ossuary.ui.decks
+
+import io.lldab.ossuary.domain.Board
+import io.lldab.ossuary.domain.Coverage
+import io.lldab.ossuary.domain.Deck
+import io.lldab.ossuary.domain.DeckLine
+import io.lldab.ossuary.domain.MissingRow
+import io.lldab.ossuary.domain.OwnedRow
+import io.lldab.ossuary.domain.Place
+import io.lldab.ossuary.domain.Rates
+import io.lldab.ossuary.domain.SharedRow
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class DeckTextTest {
+    private val rates = Rates("2026-12-04", 1.08, 11.236)
+    private fun cov(have: Int, want: Int, missing: List<MissingRow> = emptyList(), basics: Int = 0) =
+        Coverage(have, want, missing, emptyList(), emptyList(), emptyList(), basics)
+    private val mohiam = Deck("d1", "Mohiam", "archidekt:28713714", readAt = "2026-12-05T17:30:00", cards = listOf(DeckLine("Sol Ring")))
+
+    @Test fun deckRows() {
+        val c = cov(92, 100, listOf(MissingRow("Opt", 8, 0, 1.775)))
+        assertEquals(DeckRowText("Mohiam", "92/100", "≈€14.20", "160 kr"), deckRow(mohiam, c, rates))
+        assertEquals(DeckRowText("Mohiam", "92/100", "≈€14.20", null), deckRow(mohiam, c, null))
+        assertEquals(DeckRowText("Mohiam", "100/100", "", null), deckRow(mohiam, cov(100, 100), rates))
+        assertEquals(DeckRowText("Archidekt 5", "waiting for hearth", "", null), deckRow(Deck("d", "Archidekt 5", "archidekt:5", pending = true), cov(0, 0), rates))
+        assertEquals(DeckRowText("Archidekt 5", "Archidekt has no public deck 5", "", null),
+            deckRow(Deck("d", "Archidekt 5", "archidekt:5", readError = "Archidekt has no public deck 5"), cov(0, 0), rates))
+        assertEquals(DeckRowText("X", "not read yet", "", null), deckRow(Deck("d", "X", "archidekt:5"), cov(0, 0), rates))
+    }
+
+    @Test fun sourceAndError() {
+        assertEquals("Archidekt 28713714 · read 5 Dec", sourceText(mohiam))
+        assertEquals("pasted 5 Dec · waiting for hearth", sourceText(Deck("d", "Z", Deck.PASTED, readAt = "2026-12-05T10:00:00", pending = true)))
+        assertEquals("pasted", sourceText(Deck("d", "Z", Deck.PASTED)))
+        assertNull(errorText(mohiam))
+        assertEquals("Last read failed: Archidekt unreachable: timed out · list from 5 Dec",
+            errorText(mohiam.copy(readError = "Archidekt unreachable: timed out")))
+        assertEquals("Last read failed: Archidekt has no public deck 1",
+            errorText(Deck("d", "M", "archidekt:1", readError = "Archidekt has no public deck 1")))
+    }
+
+    @Test fun rows() {
+        assertEquals("2× Lightning Bolt (2 of 4 owned)", missingText(MissingRow("Lightning Bolt", 4, 2, 0.8)))
+        assertEquals("Opt", missingText(MissingRow("Opt", 1, 0, null)))
+        assertEquals("≈€1.60 · 18 kr", missingPrice(MissingRow("Lightning Bolt", 4, 2, 0.8), rates))
+        assertEquals("no price", missingPrice(MissingRow("Opt", 1, 0, null), rates))
+        val places = listOf(Place("box", "Deckbox", 1), Place("binder", "Trade binder", 1))
+        assertEquals("2× Lightning Bolt", wantedTitle("Lightning Bolt", 2))
+        assertEquals("Opt", wantedTitle("Opt", 1))
+        assertEquals("Deckbox 1 · Trade binder 1", ownedMeta(OwnedRow("Lightning Bolt", 2, 2, places, elsewhere = false)))
+        assertEquals("elsewhere: Trade binder 1", ownedMeta(OwnedRow("Opt", 1, 1, places.drop(1), elsewhere = true)))
+        assertEquals("1 owned, 2 wanted (also Zevlor)", sharedMeta(SharedRow("Sol Ring", 1, 1, 2, listOf("Zevlor"), places.take(1))))
+        assertEquals("1 owned, 3 wanted (also Zevlor, Mind Powers)",
+            sharedMeta(SharedRow("Sol Ring", 1, 1, 3, listOf("Zevlor", "Mind Powers"), places.take(1))))
+    }
+
+    @Test fun theAmountPartsKeepTheirOwnSlot() {
+        val c = cov(0, 10, listOf(MissingRow("Opt", 8, 0, 1.775), MissingRow("Sol Ring", 2, 0, 0.0)))
+        assertEquals("Missing · 10 Cards" to "≈€14.20 · 160 kr", missingHeaderParts(c, rates))
+        assertEquals("0/10 · missing" to "≈€14.20 · 160 kr", coverageParts(c, rates))
+        assertEquals("10/10" to "", coverageParts(cov(10, 10), rates))
+    }
+
+    @Test fun missingHeaderSaysWhatHasNoPrice() {
+        assertEquals("Missing · 10 Cards · ≈€14.20 · 160 kr", missingHeader(cov(0, 10, listOf(MissingRow("Opt", 8, 0, 1.775), MissingRow("Sol Ring", 2, 0, 0.0))), rates))
+        val unpriced = cov(0, 1, listOf(MissingRow("Opt", 1, 0, null)))
+        assertEquals("Missing · 1 Card · ≈€0.00 · 0 kr", missingHeader(unpriced, rates))
+        assertEquals("1 without a Price", missingUnpricedText(unpriced))
+        assertNull(missingUnpricedText(cov(0, 1, listOf(MissingRow("Opt", 1, 0, 0.5)))))
+    }
+
+    @Test fun preview() {
+        assertEquals("5 Cards · 1 commander", listPreview(listOf(DeckLine("Zevlor", 1, Board.COMMANDER), DeckLine("Sol Ring"), DeckLine("Opt", 3))))
+        assertEquals("3 Cards · 2 sideboard", listPreview(listOf(DeckLine("Opt"), DeckLine("Duress", 2, Board.SIDEBOARD))))
+        assertEquals("No Card names yet", listPreview(emptyList()))
+    }
+
+    @Test fun findAndBasics() {
+        assertEquals("id<=ub", findQuery(mohiam.copy(colorIdentity = listOf("B", "U"))))
+        assertEquals("id<=c", findQuery(mohiam.copy(colorIdentity = emptyList())))
+        assertNull(findQuery(mohiam))
+        assertEquals("16 basic lands not counted", basicsText(cov(100, 100, basics = 16)))
+        assertEquals("1 basic land not counted", basicsText(cov(1, 1, basics = 1)))
+        assertNull(basicsText(cov(1, 1)))
+    }
+}

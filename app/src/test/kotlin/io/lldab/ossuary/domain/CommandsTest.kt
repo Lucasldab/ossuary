@@ -98,4 +98,37 @@ class CommandsTest {
         val d = CardDraft("Dross Harvester", p, Status.CONFIRMED, Finish.FOIL, Condition.LP, "en", "loc-1")
         assertEquals(d, OssuaryJson.decodeFromString(CardDraft.serializer(), OssuaryJson.encodeToString(CardDraft.serializer(), d)))
     }
+
+    // The shapes cardslib/ledger.py reads for Decks (v0.4).
+    @Test fun deckCommands() {
+        assertEquals(json("""{"id":"k1","type":"add_deck","deck":{"uuid":"d1","source":"archidekt:28713714","basic_lands":false,"cards":[]}}"""),
+            encoded(Command.AddDeck("k1", DeckSpec("d1", source = "archidekt:28713714"))))
+        assertEquals(json("""{"id":"k2","type":"add_deck","deck":{"uuid":"d2","name":"Zevlor","source":"pasted","location":"loc-2","basic_lands":true,
+                "cards":[{"name":"Sol Ring","quantity":1,"board":"main","known":true},
+                         {"name":"Zevlor, Elturel Exile","quantity":1,"board":"commander","known":true}]}}"""),
+            encoded(Command.AddDeck("k2", DeckSpec("d2", "Zevlor", Deck.PASTED, "loc-2", true,
+                listOf(DeckLine("Sol Ring"), DeckLine("Zevlor, Elturel Exile", board = Board.COMMANDER))))))
+        assertEquals(json("""{"id":"k3","type":"refresh_deck","deck":"d1"}"""), encoded(Command.RefreshDeck("k3", "d1")))
+        assertEquals(json("""{"id":"k4","type":"set_deck","deck":"d1","name":"Mohiam","basic_lands":true}"""),
+            encoded(Command.SetDeck("k4", "d1", "Mohiam", null, true)))
+        assertEquals(json("""{"id":"k5","type":"delete_deck","deck":"d1"}"""), encoded(Command.DeleteDeck("k5", "d1")))
+        assertNull(Command.DeleteDeck("k", "d1").cardUuid)
+    }
+
+    @Test fun snapshotDecodesDecks() {
+        val s = OssuaryJson.decodeFromString(Snapshot.serializer(), """
+            {"cards":[],"locations":[],"rates":null,"scan_location":null,"trades":[],
+             "decks":[{"uuid":"d1","name":"Mind Powers","source":"archidekt:28713714","location":null,"basic_lands":false,
+               "color_identity":["U","B"],"read_at":"2026-12-05T17:30:00","read_error":null,
+               "cards":[{"name":"Mohiam, Imperial Truthsayer","quantity":1,"board":"commander","known":true,"price_eur":0.4},
+                        {"name":"Sol Rnig","quantity":1,"board":"main","known":false,"price_eur":null}]}]}""")
+        val d = s.decks.single()
+        assertEquals("28713714", d.archidektId)
+        assertEquals(listOf("U", "B"), d.colorIdentity)
+        assertEquals(DeckLine("Mohiam, Imperial Truthsayer", 1, Board.COMMANDER, true, 0.4), d.cards[0])
+        assertFalse(d.cards[1].known)
+        assertNull(Deck("d2", "Z", Deck.PASTED).archidektId)
+        assertEquals("Archidekt 28713714", deckSourceName("archidekt:28713714"))
+        assertEquals("Pasted Deck", deckSourceName(Deck.PASTED))
+    }
 }

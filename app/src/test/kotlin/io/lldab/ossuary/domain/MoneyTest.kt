@@ -51,4 +51,16 @@ class MoneyTest {
         assertEquals("price from 4 Dec", Money.priceAge(card(1.0, pricedAt = "2026-12-04T17:30:00"), now))
         assertNull(Money.priceAge(card(null, pricedAt = null), now))
     }
+
+    @Test fun partsSplitEurAndSek() {
+        assertEquals(Money.Parts("€2.00", "22 kr"), Money.parts(2.0, false, rates))
+        assertEquals(Money.Parts("≈€2.00", "22 kr"), Money.parts(2.0, true, rates))
+        assertEquals(Money.Parts("€2.00", null), Money.parts(2.0, false, null))
+    }
+
+    @Test fun totalPartsAndNoPrice() {
+        assertEquals(Money.Parts("≈€3.00", "34 kr"), Money.totalParts(Total(3.0, true), rates))
+        assertEquals(Money.Parts("€3.00", null), Money.totalParts(Total(3.0, false), null))
+        assertEquals(Money.Parts("no price", null), Money.noPrice())
+    }
 }

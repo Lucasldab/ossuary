@@ -1,10 +1,13 @@
 package io.lldab.ossuary.data
 
 import io.lldab.ossuary.domain.CatalogAnswer
+import io.lldab.ossuary.domain.Board
 import io.lldab.ossuary.domain.Card
 import io.lldab.ossuary.domain.Command
 import io.lldab.ossuary.domain.CommandResult
 import io.lldab.ossuary.domain.CompletedTrade
+import io.lldab.ossuary.domain.Deck
+import io.lldab.ossuary.domain.DeckLine
 import io.lldab.ossuary.domain.Location
 import io.lldab.ossuary.domain.Money
 import io.lldab.ossuary.domain.Printing
@@ -41,6 +44,8 @@ class FakeHearth : Hearth {
     val rates = Rates("2026-12-04", 1.0801, 11.236)
     val cards = linkedMapOf<String, Card>()
     val trades = linkedMapOf<String, CompletedTrade>()
+    val decks = linkedMapOf<String, Deck>()
+    var archidektCards = listOf(DeckLine("Sol Ring", priceEur = 1.5), DeckLine("Mohiam, Imperial Truthsayer", board = Board.COMMANDER, priceEur = 0.4))
     val locations = mutableListOf(Location("loc-1", "Trade binder"))
     private val outcomes = mutableMapOf<String, CommandResult>()
 
@@ -53,7 +58,7 @@ class FakeHearth : Hearth {
     override suspend fun collection(): Snapshot {
         gate()
         if (failPull) throw HearthException(null, "connection reset")
-        return Snapshot(cards.values.toList(), locations.toList(), rates, "loc-1", trades = trades.values.reversed())
+        return Snapshot(cards.values.toList(), locations.toList(), rates, "loc-1", trades = trades.values.reversed(), decks = decks.values.toList())
     }
 
     override suspend fun send(commands: List<Command>): List<CommandResult> {
@@ -111,6 +116,15 @@ class FakeHearth : Hearth {
             is Command.UndoTrade -> trades.remove(c.trade)?.cards?.forEach { tc ->
                 if (tc.side == Side.GIVE) cards.computeIfPresent(tc.card) { _, card -> card.copy(goneAt = null) } else cards.remove(tc.card)
             }
+            is Command.AddDeck -> {
+                val d = c.deck
+                val archidekt = d.source.startsWith(Deck.ARCHIDEKT)
+                decks[d.uuid] = Deck(d.uuid, d.name ?: if (archidekt) "Mind Powers" else "Pasted Deck", d.source, d.location,
+                    d.basicLands, readAt = "2026-12-06T09:00:00", cards = if (archidekt) archidektCards else d.cards)
+            }
+            is Command.RefreshDeck -> decks.computeIfPresent(c.deck) { _, d -> d.copy(readAt = "2026-12-07T09:00:00") }
+            is Command.SetDeck -> decks.computeIfPresent(c.deck) { _, d -> d.copy(name = c.name, location = c.location, basicLands = c.basicLands) }
+            is Command.DeleteDeck -> decks.remove(c.deck)
         }
     }
 

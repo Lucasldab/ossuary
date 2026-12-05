@@ -1,5 +1,6 @@
 package io.lldab.ossuary.ui.collection
 
+import io.lldab.ossuary.ui.TextToggle
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -14,12 +15,18 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.Role
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -40,19 +47,23 @@ import io.lldab.ossuary.domain.readId
 import io.lldab.ossuary.domain.toggleId
 import io.lldab.ossuary.domain.writeId
 import io.lldab.ossuary.ui.Amount
+import io.lldab.ossuary.ui.CardRow
+import io.lldab.ossuary.ui.MenuChip
+import io.lldab.ossuary.ui.OneLine
+import io.lldab.ossuary.ui.SlimField
+import io.lldab.ossuary.ui.theme.Violet
 import io.lldab.ossuary.ui.LocationMenu
 import io.lldab.ossuary.ui.counted
 import io.lldab.ossuary.ui.NewLocationDialog
-import io.lldab.ossuary.ui.tappable
 import io.lldab.ossuary.ui.theme.OnSurfaceMuted
 import kotlinx.coroutines.launch
 
 @Composable
-fun CollectionScreen(container: AppContainer) {
+fun CollectionScreen(container: AppContainer, initialQuery: String? = null, onOpenSettings: () -> Unit = {}, onDecks: () -> Unit = {}) {
     val state by container.state.collectAsState()
     val scope = rememberCoroutineScope()
-    var query by rememberSaveable { mutableStateOf("") }
-    var location by rememberSaveable { mutableStateOf<String?>(null) }
+    var query by rememberSaveable(initialQuery) { mutableStateOf(initialQuery.orEmpty()) }
+    var location by rememberSaveable(initialQuery) { mutableStateOf<String?>(null) }
     var sort by rememberSaveable { mutableStateOf(Sort.PRICE_HIGH) }
     var idMode by rememberSaveable { mutableStateOf(IdMode.FITS) }
     // A Card, not a group key: changing a Card's Finish or condition changes its group, and the detail stays on it.
@@ -68,7 +79,7 @@ fun CollectionScreen(container: AppContainer) {
     if (open != null) {
         BackHandler { openUuid = null }
         Column(Modifier.fillMaxSize()) {
-            TextButton(onClick = { openUuid = null }) { Text("← ${groupLabel(open)}") }
+            TextButton(onClick = { openUuid = null }) { OneLine("← ${groupLabel(open)}") }
             LazyColumn {
                 items(open.cards, key = { it.uuid }) { c ->
                     CardDetail(container, c, onFits = { q -> query = q; location = null; openUuid = null })
@@ -82,40 +93,50 @@ fun CollectionScreen(container: AppContainer) {
     Column(Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
         val shown = rows.flatMap { it.cards }
         val total = Money.total(shown)
-        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            Column {
-                Amount(Money.totalText(total, state.rates), style = MaterialTheme.typography.titleLarge)
-                Text(listOfNotNull(counted(shown.size, "Card"), waiting?.let { counted(it, "Card") + " waiting for colours" },
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Amount(Money.totalText(total, state.rates), Modifier.alignByBaseline(), MaterialTheme.typography.titleMedium, softWrap = false, maxLines = 1)
+            OneLine(
+                listOfNotNull("", counted(shown.size, "Card"), waiting?.let { counted(it, "Card") + " waiting for colours" },
                     state.rates?.let { Money.rateNote(it) }).joinToString(" · "),
-                    style = MaterialTheme.typography.labelSmall, color = OnSurfaceMuted)
-            }
-            Column(horizontalAlignment = Alignment.End) {
+                Modifier.weight(1f).alignByBaseline(), MaterialTheme.typography.labelSmall, OnSurfaceMuted,
+            )
+        }
+        // the gear sits in the chip row (36 dp anyway), so it never sets the total's line height
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically) {
                 LocationMenu(state.locations, location, onSelect = { location = it }, allowAll = true, onNew = { newLocation = true })
                 SortMenu(sort) { sort = it }
+                MenuChip("Decks", onDecks)
             }
+            IconButton(onClick = onOpenSettings, Modifier.size(40.dp)) { Icon(Icons.Filled.Settings, contentDescription = "Settings") }
         }
-        OutlinedTextField(query, { query = it }, singleLine = true, modifier = Modifier.fillMaxWidth(), placeholder = { Text("Search: name, t:creature, id<=ub, s:spm") })
+        SlimField(query, { query = it }, "Search: name, t:, id<=, s:", Modifier.fillMaxWidth().padding(top = 2.dp), prompt = "› ")
         unknownText(search)?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = OnSurfaceMuted) }
         val choice = readId(query)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            for (letter in "WUBRGC") FilterChip(
-                selected = choice?.letters?.contains(letter) == true,
-                onClick = { query = writeId(query, toggleId(choice, letter, idMode)) },
-                label = { Text(letter.toString()) },
+            for (letter in "WUBRGC") TextToggle(
+                letter.toString(), choice?.letters?.contains(letter) == true,
+                { query = writeId(query, toggleId(choice, letter, idMode)) }, minHeight = 32.dp,
             )
-            TextButton(onClick = {
-                if (choice != null) query = writeId(query, choice.copy(mode = choice.mode.next())) else idMode = idMode.next()
-            }) { Text((choice?.mode ?: idMode).label) }
+            // never truncated: no fixed width, no wrapping; the row scrolls instead
+            Box(
+                Modifier.heightIn(min = 32.dp).clickable(role = Role.Button, onClick = {
+                    if (choice != null) query = writeId(query, choice.copy(mode = choice.mode.next())) else idMode = idMode.next()
+                }).padding(horizontal = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text((choice?.mode ?: idMode).label, style = MaterialTheme.typography.labelMedium, color = Violet, softWrap = false, maxLines = 1)
+            }
         }
         if (rows.isEmpty()) Text(if (query.isBlank()) "No Cards here yet." else "No Cards match.", Modifier.padding(12.dp), color = OnSurfaceMuted)
         LazyColumn {
             items(rows, key = { it.key }) { g ->
-                Row(Modifier.tappable { openUuid = g.first.uuid }, horizontalArrangement = Arrangement.SpaceBetween) {
-                    val inTrade = g.cards.count { state.tradeGiving(it.uuid) != null }
-                    Text(groupLabel(g) + if (inTrade > 0) " · $inTrade in trade" else "", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                    Amount(Money.totalText(g.total, state.rates), style = MaterialTheme.typography.bodySmall)
-                }
+                val inTrade = g.cards.count { state.tradeGiving(it.uuid) != null }
+                val price = Money.totalParts(g.total, state.rates)
+                CardRow(groupTitle(g), groupMeta(g) + if (inTrade > 0) " · $inTrade in trade" else "", price.eur, price.sek,
+                    Modifier.clickable { openUuid = g.first.uuid })
             }
         }
     }
@@ -132,7 +153,7 @@ fun CollectionScreen(container: AppContainer) {
 private fun SortMenu(sort: Sort, onSelect: (Sort) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        TextButton(onClick = { open = true }) { Text("${sort.label} ▾") }
+        MenuChip("sort: ${sort.label.lowercase()} ▾") { open = true }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             for (s in Sort.entries) DropdownMenuItem(text = { Text(s.label) }, onClick = { open = false; onSelect(s) })
         }

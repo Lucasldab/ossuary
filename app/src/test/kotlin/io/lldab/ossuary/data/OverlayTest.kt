@@ -1,5 +1,8 @@
 package io.lldab.ossuary.data
 
+import io.lldab.ossuary.domain.DeckSpec
+import io.lldab.ossuary.domain.DeckLine
+import io.lldab.ossuary.domain.Deck
 import io.lldab.ossuary.domain.Card
 import io.lldab.ossuary.domain.Command
 import io.lldab.ossuary.domain.CompletedTrade
@@ -174,5 +177,33 @@ class OverlayTest {
         val old = CompletedTrade("t0", completedAt = "2026-12-01T10:00:00")
         val v = overlay(snapshot.copy(trades = listOf(old)), listOf(Pending(trade(), null, "2026-12-06T09:00:00", mapOf("n1" to opt))))
         assertEquals(listOf("t1", "t0"), v.trades.map { it.uuid })
+    }
+
+    private val mohiam = Deck("d1", "Mohiam", "archidekt:28713714", readAt = "2026-12-05T17:30:00",
+        cards = listOf(DeckLine("Sol Ring", priceEur = 0.9)))
+
+    @Test fun deckCommandsShowAtOnce() {
+        val snap = snapshot.copy(decks = listOf(mohiam))
+        val pasted = DeckSpec("d2", "Zevlor", Deck.PASTED, cards = listOf(DeckLine("Sol Ring")))
+        val v = overlay(snap, listOf(
+            p(Command.AddDeck("k1", pasted)),
+            p(Command.AddDeck("k2", DeckSpec("d3", null, "archidekt:5"))),
+            p(Command.SetDeck("k3", "d1", "Mohiam UB", "loc-1", true)),
+            p(Command.RefreshDeck("k4", "d1")),
+        ))
+        val (d1, d2, d3) = v.decks
+        assertEquals(Deck("d1", "Mohiam UB", "archidekt:28713714", "loc-1", true, readAt = "2026-12-05T17:30:00",
+            cards = mohiam.cards, pending = true), d1)
+        assertEquals(Deck("d2", "Zevlor", Deck.PASTED, cards = listOf(DeckLine("Sol Ring")), pending = true), d2)
+        assertEquals("Archidekt 5", d3.name)
+        assertTrue(d3.cards.isEmpty() && d3.pending)
+    }
+
+    @Test fun deleteAndNoDoubles() {
+        val snap = snapshot.copy(decks = listOf(mohiam))
+        assertEquals(emptyList<Deck>(), overlay(snap, listOf(p(Command.DeleteDeck("k1", "d1")))).decks)
+        val again = DeckSpec("d1", "Other", Deck.PASTED)
+        assertEquals(listOf(mohiam), overlay(snap, listOf(p(Command.AddDeck("k1", again)))).decks)   // hearth's wins
+        assertEquals(emptyList<Deck>(), overlay(snapshot, listOf(p(Command.SetDeck("k1", "nope", "X")))).decks)
     }
 }
