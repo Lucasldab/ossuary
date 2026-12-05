@@ -3,9 +3,7 @@ package io.lldab.ossuary
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
@@ -29,7 +27,6 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import io.lldab.ossuary.data.AppContainer
 import io.lldab.ossuary.data.CollectionState
-import io.lldab.ossuary.domain.Status
 import io.lldab.ossuary.ui.HearthBanner
 import io.lldab.ossuary.ui.settings.SettingsScreen
 import io.lldab.ossuary.ui.theme.OssuaryTheme
@@ -86,7 +83,7 @@ class MainActivity : ComponentActivity() {
                     NavHost(nav, startDestination = "scan", modifier = Modifier.padding(pad)) {
                         composable("scan") { io.lldab.ossuary.ui.scan.ScanScreen(container) }
                         composable("collection") { io.lldab.ossuary.ui.collection.CollectionScreen(container) }
-                        composable("review") { Placeholder("Review") }
+                        composable("review") { io.lldab.ossuary.ui.review.ReviewScreen(container) }
                         composable("settings") { SettingsScreen(container) }
                     }
                 }
@@ -97,10 +94,6 @@ class MainActivity : ComponentActivity() {
     companion object {
         val TABS = listOf("scan" to "Scan", "collection" to "Collection", "review" to "Review")
 
-        fun reviewCount(state: CollectionState): Int =
-            state.refusals.size + state.owned.count { it.status != Status.CONFIRMED }
+        fun reviewCount(state: CollectionState): Int = io.lldab.ossuary.ui.review.reviewItems(state).size
     }
 }
-
-@Composable
-private fun Placeholder(text: String) = Box(Modifier.fillMaxSize()) { Text(text) }
