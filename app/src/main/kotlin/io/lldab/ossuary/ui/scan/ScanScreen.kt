@@ -70,8 +70,9 @@ import java.util.concurrent.atomic.AtomicReference
 
 private const val OFFER_SEARCH_AFTER_MS = 4_000L
 
-/** How long a lookup may hold the sheet in `loading`: scanning has to work offline. */
-private const val LOOKUP_TIMEOUT_MS = 3_000L
+/** How long a lookup may hold the sheet in `loading`: scanning has to work offline, but hearth
+ * fetches an uncached Printing from Scryfall, which took over 3 s on the phone. */
+private const val LOOKUP_TIMEOUT_MS = 8_000L
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -202,7 +203,7 @@ fun ScanScreen(container: AppContainer) {
                     Text(
                         when {
                             s.loading -> "Asking hearth…"
-                            s.printing == null -> "Printing unknown (hearth unreachable)" +
+                            s.printing == null -> "Printing unknown (no answer from hearth)" +
                                 (s.suggestedSet?.let { " · read ${it.uppercase()} #${s.suggestedNumber}" } ?: "")
                             else -> "${s.printing.set.uppercase()} #${s.printing.number}" +
                                 (if (s.suggested) " · Suggested printing" else if (!s.picked) " · default Printing" else "")
