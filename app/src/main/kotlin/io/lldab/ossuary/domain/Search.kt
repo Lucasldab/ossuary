@@ -85,7 +85,7 @@ private fun identity(op: String, want: Set<Char>): Term? {
 private fun colours(op: String, value: String): Term? {
     fun of(c: Card) = c.colors?.letters()
     if (op == ":" && value == "m") return Term { c -> (of(c)?.size ?: 0) >= 2 }
-    if (value.all { it == 'c' }) return if (op == ":" || op == "=") Term { c -> of(c)?.isEmpty() == true } else null
+    if (value.isNotEmpty() && value.all { it == 'c' }) return if (op == ":" || op == "=") Term { c -> of(c)?.isEmpty() == true } else null
     val want = colourSet(value) ?: return null
     return when (op) {
         ":" -> Term { c -> of(c)?.containsAll(want) == true }

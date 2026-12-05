@@ -145,6 +145,14 @@ class SearchTest {
         assertEquals(listOf(mono), hits("-id>=r", red, mono))
         assertEquals(listOf(mono), hits("-r:m", mythic, mono))
     }
+    @Test fun anEmptyColourValueIsUnknown() {
+        for (token in listOf("c:", "c=", "-c:")) {
+            val s = parseSearch(token)
+            assertEquals(token, listOf(token), s.unknown)
+            assertTrue(token, s.matches(mono))
+        }
+    }
+
     @Test fun aBareDashIsIgnored() {
         val s = parseSearch("opt -")
         assertEquals(listOf("opt"), s.names)
