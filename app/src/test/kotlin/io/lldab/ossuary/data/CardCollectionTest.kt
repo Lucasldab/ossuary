@@ -160,6 +160,16 @@ class CardCollectionTest {
         assertEquals(Lookup(null, null), collection.lookup("Dross Harvester", "mh3", "250", "en"))
     }
 
+    @Test fun aNumberAloneSuggestsOnlyAUniquePrinting() = runTest {
+        hearth.printings += listOf(mh3, clb)
+        // set unread or misread: the number picks the one Printing of that name with it
+        assertEquals(Lookup(clb, clb), collection.lookup("Dross Harvester", null, "750", null))
+        assertEquals(Lookup(clb, clb), collection.lookup("Dross Harvester", "sph", "750", "en"))
+        assertEquals(Lookup(null, mh3), collection.lookup("Dross Harvester", null, "999", null))
+        hearth.printings += mh3.copy(scryfallId = "other-750", set = "pclb", number = "750")
+        assertEquals(Lookup(null, mh3), collection.lookup("Dross Harvester", null, "750", null))
+    }
+
     @Test fun confirmAndFinishCarryThePrintingForThePrice() = runTest {
         hearth.printings += listOf(mh3, clb)
         val (uuid) = collection.add(draft(), 1)

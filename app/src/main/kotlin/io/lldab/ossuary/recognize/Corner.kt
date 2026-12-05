@@ -1,7 +1,10 @@
 package io.lldab.ossuary.recognize
 
-/** A Suggested printing as read from the set line: set code (lowercase), collector number, language. */
-data class Corner(val set: String, val number: String, val lang: String)
+/**
+ * A Suggested printing as read from the set line: set code (lowercase), collector number,
+ * language. Set and language are null when only the number came through.
+ */
+data class Corner(val set: String?, val number: String, val lang: String?)
 
 /** cardslib/ocr.py's parse_corner, ported: "250/281 R\nMH3 • EN" → mh3 #250, en. */
 object Corners {
@@ -18,8 +21,14 @@ object Corners {
     )
     private val NUMBER = Regex("\\b0*(\\d{1,4}[a-z]?)(?:/\\d{1,4})?\\b")
 
+    // The number alone, when the set line is unreadable: only the printed forms that
+    // nothing else on a card has: zero-padded ("0060") or over a 3-digit set total.
+    private val LONE_NUMBER = Regex("\\b0+(\\d{1,3}[a-z]?)\\b|\\b(\\d{1,3}[a-z]?)/\\d{3}\\b")
+
     fun parse(text: String): Corner? {
-        val m = SET_LANG.find(text) ?: return null
+        val m = SET_LANG.find(text) ?: return LONE_NUMBER.find(text)?.let { n ->
+            Corner(null, n.groupValues[1].ifEmpty { n.groupValues[2] }, null)
+        }
         val n = NUMBER.find(text.substring(0, m.range.first))
             ?: NUMBER.find(text.substring(m.range.last + 1))
             ?: return null

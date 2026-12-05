@@ -73,7 +73,7 @@ data class CardDraft(
     fun toNewCard(uuid: String) = NewCard(
         uuid = uuid, name = printing?.name ?: name, status = status, finish = finish, condition = condition,
         lang = lang, location = location, scryfallId = printing?.scryfallId,
-        set = printing?.set ?: suggestedSet, number = printing?.number ?: suggestedNumber,
+        set = printing?.set ?: suggestedSet, number = printing?.number ?: suggestedNumber.takeIf { suggestedSet != null },
     )
 }
 
@@ -163,8 +163,11 @@ class CardCollection(
     suspend fun dismissRefusal(id: String) = dao.dismiss(id)
 
     suspend fun lookup(name: String, set: String?, number: String?, lang: String?): Lookup = try {
-        val suggested = if (set != null && number != null) hearth.printing(set, number)?.takeIf { it.hasFace(name) } else null
-        Lookup(suggested, suggested ?: hearth.printings(name, lang ?: "en").firstOrNull())
+        val read = if (set != null && number != null) hearth.printing(set, number)?.takeIf { it.hasFace(name) } else null
+        val all = if (read == null) hearth.printings(name, lang ?: "en") else emptyList()
+        // set unread or misread: the number counts when exactly one Printing of the name has it
+        val suggested = read ?: number?.let { n -> all.filter { it.number.equals(n, ignoreCase = true) }.singleOrNull() }
+        Lookup(suggested, suggested ?: all.firstOrNull())
     } catch (e: IOException) {
         Lookup(null, null)
     }

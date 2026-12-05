@@ -50,7 +50,8 @@ class Recognizer<F>(private val source: TextSource<F>, private val catalog: Name
         emitted = key
         absent = 0
         if (key == TOKEN) return Recognition.Token
-        val corner = recent.lastOrNull { it.corner != null }?.corner
+        // a frame that read the set line beats one that read only the number
+        val corner = recent.lastOrNull { it.corner?.set != null }?.corner ?: recent.lastOrNull { it.corner != null }?.corner
         return Recognition.Card(key, corner?.set, corner?.number, corner?.lang)
     }
 
@@ -58,12 +59,18 @@ class Recognizer<F>(private val source: TextSource<F>, private val catalog: Name
         if (lines.isEmpty()) return Read(null, null)
         // The title is near the top: the best match among the topmost lines, the
         // topmost winning a tie.
-        val title = lines.filter { l -> l.text.count { it.isLetter() } >= 3 }
+        val candidates = lines.filter { l -> l.text.count { it.isLetter() } >= 3 }
             .sortedBy { it.top }
             .take(TITLE_LINES)
-            .map { catalog.match(it.text) }
-            .filter { it.name != null }
-            .maxByOrNull { it.ratio }
+        // An exact name ends the search: nothing scores higher, and the topmost wins a tie.
+        // Fuzzy matching the rules text below it is what made a frame take seconds.
+        val matches = ArrayList<Match>()
+        for (l in candidates) {
+            val m = catalog.match(l.text)
+            if (m.name != null) matches += m
+            if (m.ratio >= 1.0) break
+        }
+        val title = matches.maxByOrNull { it.ratio }
         // A catalog title always wins; a token or emblem is only seen when no title matched.
         if (title?.name == null && lines.any { isTokenLine(it.text) }) return Read(TOKEN, null)
         val top = lines.minOf { it.top }
