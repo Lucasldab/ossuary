@@ -14,7 +14,7 @@ The game card a **Card** is, regardless of its **Printing**, e.g. "Dross Harvest
 _Avoid_: oracle card, title
 
 **Printing**:
-One release of a **Card name**: a set and collector number, e.g. Dross Harvester, MH3 #250.
+One release of a **Card name**: a set and collector number, e.g. Dross Harvester, MRD #63.
 _Avoid_: edition, version, print
 
 **Set**:
@@ -24,6 +24,16 @@ _Avoid_: edition, expansion code
 **Finish**:
 Whether a **Card** is non-foil, foil or etched; part of the **Card**, not the **Printing**.
 _Avoid_: foiling, treatment
+
+**Colours**:
+The colours of a **Card name** itself (its mana cost and colour indicator): white, blue,
+black, red, green; none means colourless.
+_Avoid_: mana colours
+
+**Colour identity**:
+Every colour in a **Card name**'s mana cost and rules text; it decides which Commander
+decks may play the card.
+_Avoid_: commander colours, deck colours
 
 ## Identifying
 
