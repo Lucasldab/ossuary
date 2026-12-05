@@ -192,4 +192,32 @@ class TradesTest {
         collection.addGet(t, optDraft(Status.UNCONFIRMED), 1)
         assertEquals(Status.UNCONFIRMED, state().draft(t)!!.get.single().draft.status)
     }
+
+    @Test fun aTradeUndoneBeforeTheNextPullLeavesNoStuckDraft() = runTest {
+        owned()
+        hearth.reachable = false
+        val t = collection.newTrade()
+        collection.give(t, "c1")
+        collection.addGet(t, optDraft(), 1)
+        collection.complete(t)
+        collection.undoTrade(t)
+        hearth.reachable = true
+        collection.sync()
+        assertNull(state().draft(t))
+        assertNull(state().tradeGiving("c1"))
+        assertTrue(collection.give(collection.newTrade(), "c1"))
+        assertTrue(hearth.trades.isEmpty())
+        assertTrue(state().cards.none { it.name == "Opt" })
+    }
+
+    @Test fun deletingARefusedTradeFreesItsCards() = runTest {
+        owned()
+        hearth.refuse = { c -> if (c is Command.CompleteTrade) "nope" else null }
+        val t = collection.newTrade()
+        collection.give(t, "c1")
+        collection.complete(t)
+        collection.sync()
+        collection.deleteTrade(t)
+        assertTrue(collection.give(collection.newTrade(), "c1"))
+    }
 }

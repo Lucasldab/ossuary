@@ -338,6 +338,9 @@ class CardCollection(
             dao.putSnapshot(SnapshotRow(json = OssuaryJson.encodeToString(Snapshot.serializer(), snapshot)))
             dao.deleteSent()
             dao.deleteTradeDrafts(snapshot.trades.map { it.uuid })
+            // hearth answered every sent Trade whose command left the outbox (applied, then maybe undone): its snapshot is the truth
+            val waiting = dao.outboxIds().toSet()
+            dao.deleteTradeDrafts(dao.allTradeDrafts().map { it.draft() }.filter { !it.open && it.sentAs !in waiting }.map { it.uuid })
         }
     }
 
