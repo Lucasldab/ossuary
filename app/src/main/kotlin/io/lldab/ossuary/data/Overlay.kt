@@ -2,6 +2,9 @@ package io.lldab.ossuary.data
 
 import io.lldab.ossuary.domain.Card
 import io.lldab.ossuary.domain.Command
+import io.lldab.ossuary.domain.Deck
+import io.lldab.ossuary.domain.DeckSpec
+import io.lldab.ossuary.domain.deckSourceName
 import io.lldab.ossuary.domain.CompletedTrade
 import io.lldab.ossuary.domain.Location
 import io.lldab.ossuary.domain.Money
@@ -20,11 +23,11 @@ import io.lldab.ossuary.domain.TradeSpec
  */
 data class Pending(val command: Command, val hint: Printing?, val at: String, val hints: Map<String, Printing> = emptyMap())
 
-data class View(val cards: List<Card>, val locations: List<Location>, val trades: List<CompletedTrade> = emptyList())
+data class View(val cards: List<Card>, val locations: List<Location>, val trades: List<CompletedTrade> = emptyList(), val decks: List<Deck> = emptyList())
 
 /**
  * The snapshot with every pending command applied on top, in order: what the phone
- * shows until hearth's next snapshot. Pure; hearth's answer always wins at the next pull.
+ * shows until hearth's next snapshot. Deck commands show at once, too. Pure; hearth's answer always wins at the next pull.
  * hearth refuses every change to a Gone card except discard (ledger._owned), so the
  * overlay does the same.
  */
@@ -33,6 +36,8 @@ fun overlay(snapshot: Snapshot, pending: List<Pending>): View {
     snapshot.cards.forEach { cards[it.uuid] = it }
     val trades = LinkedHashMap<String, CompletedTrade>()
     snapshot.trades.forEach { trades[it.uuid] = it }
+    val decks = LinkedHashMap<String, Deck>()
+    snapshot.decks.forEach { decks[it.uuid] = it }
     val locations = snapshot.locations.toMutableList()
     val rates = snapshot.rates
     for (p in pending) {
@@ -55,9 +60,15 @@ fun overlay(snapshot: Snapshot, pending: List<Pending>): View {
                     Side.GET -> cards.remove(tc.card)
                 }
             }
+            is Command.AddDeck -> if (c.deck.uuid !in decks) decks[c.deck.uuid] = shown(c.deck)
+            is Command.RefreshDeck -> decks[c.deck]?.let { decks[c.deck] = it.copy(pending = true) }
+            is Command.SetDeck -> decks[c.deck]?.let {
+                decks[c.deck] = it.copy(name = c.name, location = c.location, basicLands = c.basicLands, pending = true)
+            }
+            is Command.DeleteDeck -> decks.remove(c.deck)
         }
     }
-    return View(cards.values.toList(), locations, trades.values.sortedByDescending { it.completedAt })
+    return View(cards.values.toList(), locations, trades.values.sortedByDescending { it.completedAt }, decks.values.toList())
 }
 
 private inline fun MutableMap<String, Card>.change(uuid: String, f: (Card) -> Card) {
@@ -72,6 +83,12 @@ private fun added(n: NewCard, hint: Printing?, rates: Rates?, at: String): Card 
     )
     return withPrinting(base, hint, rates, at)
 }
+
+/** A Deck sent but not yet answered: a pasted list as typed; an Archidekt one empty until hearth reads it. */
+private fun shown(d: DeckSpec) = Deck(
+    uuid = d.uuid, name = d.name ?: deckSourceName(d.source), source = d.source, location = d.location,
+    basicLands = d.basicLands, cards = d.cards, pending = true,
+)
 
 private fun withPrinting(card: Card, p: Printing?, rates: Rates?, at: String): Card {
     if (p == null) return card

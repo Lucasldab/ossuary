@@ -7,6 +7,9 @@ import io.lldab.ossuary.domain.Command
 import io.lldab.ossuary.domain.CommandResult
 import io.lldab.ossuary.domain.Condition
 import io.lldab.ossuary.domain.CompletedTrade
+import io.lldab.ossuary.domain.Deck
+import io.lldab.ossuary.domain.DeckLine
+import io.lldab.ossuary.domain.DeckSpec
 import io.lldab.ossuary.domain.Finish
 import io.lldab.ossuary.domain.GetEntry
 import io.lldab.ossuary.domain.Location
@@ -18,6 +21,7 @@ import io.lldab.ossuary.domain.Snapshot
 import io.lldab.ossuary.domain.Status
 import io.lldab.ossuary.domain.TradeDraft
 import io.lldab.ossuary.domain.cardUuid
+import io.lldab.ossuary.domain.deckSourceName
 import io.lldab.ossuary.domain.label
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -54,6 +58,8 @@ data class CollectionState(
     val drafts: List<TradeDraft> = emptyList(),
     /** Completed Trades: hearth's, and sent ones shown from the outbox. Newest first. */
     val trades: List<CompletedTrade> = emptyList(),
+    /** hearth's Decks, with the outbox on top. */
+    val decks: List<Deck> = emptyList(),
     /** The open Trade whose Get side Scan adds to; null: Scan adds to the Collection. */
     val scanTrade: String? = null,
 ) {
@@ -62,6 +68,7 @@ data class CollectionState(
     fun locationName(uuid: String?): String? = locations.find { it.uuid == uuid }?.name
     fun draft(uuid: String): TradeDraft? = drafts.find { it.uuid == uuid }
     fun trade(uuid: String): CompletedTrade? = trades.find { it.uuid == uuid }
+    fun deck(uuid: String): Deck? = decks.find { it.uuid == uuid }
     /** The Trade on this phone whose Give side holds [card] ("in trade"), or null. */
     fun tradeGiving(card: String): TradeDraft? = drafts.find { card in it.give }
 }
@@ -113,6 +120,7 @@ class CardCollection(
             hearth = hearthStatus,
             drafts = drafts,
             trades = view.trades,
+            decks = view.decks,
             scanTrade = scanTrade?.takeIf { s -> drafts.any { it.uuid == s && it.open } },
         )
     }
@@ -248,6 +256,26 @@ class CardCollection(
     }
 
     /** Send scans to [uuid]'s Get side, or (null) to the Collection. */
+    /**
+     * A new Deck; returns its uuid. [source] is "archidekt:<id>" (hearth reads it when the command
+     * arrives) or "pasted" with [cards]. hearth maps every name to a Card name. A blank name is not sent.
+     */
+    suspend fun addDeck(name: String?, source: String, location: String?, basicLands: Boolean, cards: List<DeckLine> = emptyList()): String {
+        val uuid = newId()
+        val spec = DeckSpec(uuid, name?.trim()?.ifEmpty { null }, source, location, basicLands, cards)
+        enqueue(listOf(Command.AddDeck(newId(), spec)), null, "New Deck ${spec.name ?: deckSourceName(source)}")
+        return uuid
+    }
+
+    /** Read an Archidekt Deck again (hearth refuses a pasted one). */
+    suspend fun refreshDeck(deck: String) = enqueue(listOf(Command.RefreshDeck(newId(), deck)), null, "Refresh ${deckName(deck)}")
+
+    suspend fun setDeck(deck: String, name: String, location: String?, basicLands: Boolean) =
+        enqueue(listOf(Command.SetDeck(newId(), deck, name.trim(), location, basicLands)), null, "${name.trim()}: Deck settings")
+
+    /** Delete a Deck; no Card changes. */
+    suspend fun deleteDeck(deck: String) = enqueue(listOf(Command.DeleteDeck(newId(), deck)), null, "Delete Deck ${deckName(deck)}")
+
     suspend fun setScanTrade(uuid: String?) = dao.put(KvRow(SCAN_TRADE, uuid ?: ""))
 
     suspend fun setDefaultLocation(uuid: String) = dao.put(KvRow(DEFAULT_LOCATION, uuid))
@@ -370,6 +398,8 @@ class CardCollection(
     }
 
     private suspend fun current(): CollectionState = state.first()
+
+    private suspend fun deckName(deck: String): String = current().deck(deck)?.name ?: "a Deck"
 
     private suspend fun nameOf(card: String): String = current().card(card)?.name ?: "Unidentified Card"
 

@@ -65,6 +65,7 @@ data class Snapshot(
     val rates: Rates? = null,
     @SerialName("scan_location") val scanLocation: String? = null,
     val trades: List<CompletedTrade> = emptyList(),
+    val decks: List<Deck> = emptyList(),
 )
 
 @Serializable
@@ -127,3 +128,56 @@ data class Printing(
 /** The Finishes this Printing exists in; all three when Scryfall lists none. */
 val Printing.finishOptions: List<Finish>
     get() = finishes.mapNotNull { f -> Finish.entries.find { it.name.lowercase() == f } }.ifEmpty { Finish.entries.toList() }
+
+@Serializable
+enum class Board {
+    @SerialName("main") MAIN,
+    @SerialName("commander") COMMANDER,
+    @SerialName("sideboard") SIDEBOARD,
+}
+
+/**
+ * One line of a Deck: a Card name, how many, which board. From hearth, [known] is false for a name
+ * Scryfall's catalog lacks ("not a Card name") and [priceEur] is the cheapest EN non-foil Price among
+ * its Printings. In an add_deck command only name, quantity and board matter.
+ */
+@Serializable
+data class DeckLine(
+    val name: String,
+    val quantity: Int = 1,
+    val board: Board = Board.MAIN,
+    val known: Boolean = true,
+    @SerialName("price_eur") val priceEur: Double? = null,
+)
+
+/** A Deck, as hearth's /api/collection reports it (serve.deck_json): what is wanted, not what is owned. */
+@Serializable
+data class Deck(
+    val uuid: String,
+    val name: String,
+    /** "archidekt:<id>" or "pasted". */
+    val source: String,
+    /** Its deck box, or null. */
+    val location: String? = null,
+    @SerialName("basic_lands") val basicLands: Boolean = false,
+    /** Its commanders' Colour identity as W U B R G letters, [] for colourless; null without a commander. */
+    @SerialName("color_identity") val colorIdentity: List<String>? = null,
+    @SerialName("read_at") val readAt: String? = null,
+    /** Why the last Archidekt read failed; the list is the one read at [readAt]. */
+    @SerialName("read_error") val readError: String? = null,
+    val cards: List<DeckLine> = emptyList(),
+    /** Shown from this phone's outbox, not yet in a snapshot from hearth. */
+    @Transient val pending: Boolean = false,
+) {
+    /** The Archidekt deck id, or null for a pasted Deck. */
+    val archidektId: String? get() = if (source.startsWith(ARCHIDEKT)) source.removePrefix(ARCHIDEKT) else null
+
+    companion object {
+        const val ARCHIDEKT = "archidekt:"
+        const val PASTED = "pasted"
+    }
+}
+
+/** A Deck's name before it has one of its own: "Archidekt 28713714" or "Pasted Deck". */
+fun deckSourceName(source: String): String =
+    if (source.startsWith(Deck.ARCHIDEKT)) "Archidekt ${source.removePrefix(Deck.ARCHIDEKT)}" else "Pasted Deck"
