@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.lldab.ossuary.data.AppContainer
+import io.lldab.ossuary.data.awaitState
 import io.lldab.ossuary.domain.Deck
 import io.lldab.ossuary.domain.Location
 import io.lldab.ossuary.domain.archidektId
@@ -78,6 +79,7 @@ fun DecksScreen(container: AppContainer, onOpen: (String) -> Unit, onBack: () ->
                 scope.launch {
                     val uuid = if (id != null) container.collection.addDeck(name, Deck.ARCHIDEKT + id, location, basics)
                     else container.collection.addDeck(name, Deck.PASTED, location, basics, lines)
+                    container.state.awaitState { it.deck(uuid) != null }
                     adding = false
                     onOpen(uuid)
                 }

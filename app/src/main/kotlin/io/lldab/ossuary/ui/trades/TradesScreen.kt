@@ -19,6 +19,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.lldab.ossuary.data.AppContainer
+import io.lldab.ossuary.data.awaitState
 import io.lldab.ossuary.ui.Amount
 import io.lldab.ossuary.ui.tappable
 import io.lldab.ossuary.ui.theme.OnSurfaceMuted
@@ -31,7 +32,13 @@ fun TradesScreen(container: AppContainer, onOpen: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     val rows = tradeRows(state)
     Column(Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
-        TermButton("New Trade", { scope.launch { onOpen(container.collection.newTrade()) } })
+        TermButton("New Trade", {
+            scope.launch {
+                val id = container.collection.newTrade()
+                container.state.awaitState { it.draft(id) != null }
+                onOpen(id)
+            }
+        })
         if (rows.isEmpty()) Text("No Trades yet.", Modifier.padding(12.dp), color = OnSurfaceMuted)
         LazyColumn {
             items(rows, key = { it.uuid }) { r ->

@@ -11,6 +11,8 @@ import io.lldab.ossuary.domain.Prices
 import io.lldab.ossuary.domain.Printing
 import io.lldab.ossuary.domain.Side
 import io.lldab.ossuary.domain.Status
+import io.lldab.ossuary.domain.TradeDraft
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -289,5 +291,14 @@ class TradesTest {
         assertTrue(collection.complete(t))
         collection.sync()
         assertEquals(1, hearth.trades.size)
+    }
+
+    @Test fun awaitStateWaitsForTheDraftAndGivesUp() = runTest {
+        val flow = kotlinx.coroutines.flow.MutableStateFlow(CollectionState())
+        assertFalse(flow.awaitState(timeoutMs = 50) { it.draft("x") != null })
+        val d = TradeDraft(uuid = "x", createdAt = "2026-12-05T10:00:00")
+        val waiter = async { flow.awaitState { it.draft("x") != null } }
+        flow.value = CollectionState(drafts = listOf(d))
+        assertTrue(waiter.await())
     }
 }

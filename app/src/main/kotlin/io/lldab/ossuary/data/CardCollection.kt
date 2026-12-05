@@ -26,6 +26,7 @@ import io.lldab.ossuary.domain.label
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
@@ -450,3 +451,10 @@ class CardCollection(
         const val SCAN_TRADE = "scan_trade"
     }
 }
+
+/**
+ * Wait until [state] holds what [found] looks for, for at most [timeoutMs]; true when it does. A screen opened for a
+ * thing just written must not compose before the state has it, or its "gone: go back" rule fires at once.
+ */
+suspend fun StateFlow<CollectionState>.awaitState(timeoutMs: Long = 3000, found: (CollectionState) -> Boolean): Boolean =
+    kotlinx.coroutines.withTimeoutOrNull(timeoutMs) { first(found) } != null
