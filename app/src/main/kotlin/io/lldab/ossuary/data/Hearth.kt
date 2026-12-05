@@ -1,0 +1,28 @@
+package io.lldab.ossuary.data
+
+import io.lldab.ossuary.domain.CatalogAnswer
+import io.lldab.ossuary.domain.Command
+import io.lldab.ossuary.domain.CommandResult
+import io.lldab.ossuary.domain.Printing
+import io.lldab.ossuary.domain.Snapshot
+import java.io.IOException
+
+/**
+ * hearth failed: [code] is its HTTP status, or null when it could not be reached or
+ * answered something unreadable. The message is hearth's own `{"error": …}` text.
+ */
+class HearthException(val code: Int?, message: String) : IOException(message) {
+    /** The token was refused: fixable in Settings; nothing leaves the outbox meanwhile. */
+    val unauthorized: Boolean get() = code == 401 || code == 403
+}
+
+/** The phone's only network peer (spec D3). Adapters: HttpHearth, and FakeHearth in tests. */
+interface Hearth {
+    suspend fun collection(): Snapshot
+    suspend fun send(commands: List<Command>): List<CommandResult>
+    suspend fun catalog(have: String?): CatalogAnswer
+    suspend fun printings(name: String, lang: String): List<Printing>
+
+    /** One Printing, or null when hearth has none at that set and number. */
+    suspend fun printing(set: String, number: String): Printing?
+}

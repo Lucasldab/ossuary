@@ -1,0 +1,128 @@
+package io.lldab.ossuary.data
+
+import io.lldab.ossuary.domain.Command
+import io.lldab.ossuary.domain.Condition
+import io.lldab.ossuary.domain.Finish
+import io.lldab.ossuary.domain.NewCard
+import io.lldab.ossuary.domain.Status
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import okhttp3.Request
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Before
+import org.junit.Test
+
+class HttpHearthTest {
+    private lateinit var server: MockWebServer
+    private lateinit var settings: AppSettings
+    private lateinit var hearth: HttpHearth
+
+    @Before fun setUp() {
+        server = MockWebServer().apply { start() }
+        settings = AppSettings(serverUrl = server.url("/").toString().trimEnd('/'), token = "tok")
+        hearth = HttpHearth(buildHttpClient { settings }) { settings }
+    }
+
+    @After fun tearDown() = server.shutdown()
+
+    private fun answer(code: Int, body: String) = server.enqueue(MockResponse().setResponseCode(code).setBody(body))
+
+    private suspend fun expectFailure(code: Int?, block: suspend () -> Unit): HearthException {
+        try {
+            block()
+        } catch (e: HearthException) {
+            assertEquals(code, e.code)
+            return e
+        }
+        fail("expected HearthException($code)")
+        throw AssertionError()
+    }
+
+    @Test fun collection() = runTest {
+        answer(200, """{"cards":[{"uuid":"c1","status":"confirmed","name":"Dross Harvester","set":"mh3","number":"250",
+            "scryfall_id":"s1","lang":"en","finish":"foil","condition":"LP","location":"loc-1","price_eur":3.1,
+            "price_approx":false,"priced_at":"2026-12-05T17:30:00","scanned_at":"2026-12-05T13:31:00","gone_at":null,
+            "has_crop":false}],"locations":[{"uuid":"loc-1","name":"Trade binder"}],
+            "rates":{"date":"2026-12-04","USD":1.0801,"SEK":11.236},"scan_location":"loc-1"}""")
+        val s = hearth.collection()
+        assertEquals(Finish.FOIL, s.cards.single().finish)
+        assertEquals(3.1, s.cards.single().priceEur!!, 0.0)
+        val req = server.takeRequest()
+        assertEquals("/api/collection", req.path)
+        assertEquals("Bearer tok", req.getHeader("Authorization"))
+    }
+
+    @Test fun sendPostsTheLedgerShape() = runTest {
+        answer(200, """{"results":[{"id":"k1","status":"applied","reason":null},{"id":"k2","status":"refused","reason":"no card c9"}]}""")
+        val got = hearth.send(listOf(
+            Command.Add("k1", NewCard("c1", "Opt", Status.UNCONFIRMED, Finish.NONFOIL, Condition.NM, "en", "loc-1")),
+            Command.Gone("k2", "c9"),
+        ))
+        assertEquals(listOf("applied", "refused"), got.map { it.status })
+        assertEquals("no card c9", got[1].reason)
+        val req = server.takeRequest()
+        assertEquals("POST", req.method)
+        assertEquals("/api/commands", req.path)
+        assertEquals(
+            Json.parseToJsonElement("""{"commands":[{"type":"add","id":"k1","card":{"uuid":"c1","name":"Opt",
+                "status":"unconfirmed","finish":"nonfoil","condition":"NM","lang":"en","location":"loc-1"}},
+                {"type":"gone","id":"k2","card":"c9"}]}"""),
+            Json.parseToJsonElement(req.body.readUtf8()),
+        )
+    }
+
+    @Test fun unauthorized() = runTest {
+        answer(401, """{"error": "unauthorized"}""")
+        assertTrue(expectFailure(401) { hearth.collection() }.unauthorized)
+    }
+
+    @Test fun badRequestKeepsHearthsError() = runTest {
+        answer(400, """{"error": "body must be {\"commands\": [...]}"}""")
+        assertEquals("body must be {\"commands\": [...]}", expectFailure(400) { hearth.send(emptyList()) }.message)
+    }
+
+    @Test fun printingNotFoundIsNull() = runTest {
+        answer(404, """{"error": "no printing"}""")
+        assertNull(hearth.printing("mh3", "999"))
+        assertEquals("/api/printing/mh3/999", server.takeRequest().path)
+    }
+
+    @Test fun printingsQuery() = runTest {
+        answer(200, """[{"scryfall_id":"s1","name":"Dross Harvester","set":"mh3","set_name":"Modern Horizons 3",
+            "number":"250","lang":"en","released":"2024-06-14","finishes":["nonfoil","foil"],
+            "prices":{"eur":"1.36","eur_foil":null,"usd_etched":null}}]""")
+        val got = hearth.printings("Dross Harvester", "ja")
+        assertEquals("Modern Horizons 3", got.single().setName)
+        assertEquals("/api/printings?name=Dross%20Harvester&lang=ja", server.takeRequest().path)
+    }
+
+    @Test fun catalogSendsTheVersionItHas() = runTest {
+        answer(200, """{"version":"abc"}""")
+        assertNull(hearth.catalog("abc").names)
+        assertEquals("/api/catalog?have=abc", server.takeRequest().path)
+    }
+
+    @Test fun unreadableAnswerIsAFailure() = runTest {
+        answer(200, "<html>")
+        expectFailure(null) { hearth.collection() }
+    }
+
+    @Test fun unreachable() = runTest {
+        server.shutdown()
+        expectFailure(null) { hearth.collection() }
+    }
+
+    @Test fun theTokenGoesOnlyToTheServer() {
+        val other = MockWebServer().apply { start() }
+        other.enqueue(MockResponse().setBody("x"))
+        buildHttpClient { settings }.newCall(Request.Builder().url(other.url("/x")).build()).execute().close()
+        assertNull(other.takeRequest().getHeader("Authorization"))
+        other.shutdown()
+    }
+}
