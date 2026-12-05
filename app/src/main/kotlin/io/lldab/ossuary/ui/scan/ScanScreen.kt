@@ -26,7 +26,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -57,7 +56,10 @@ import io.lldab.ossuary.ui.picker.NameSearchField
 import io.lldab.ossuary.ui.picker.PrintingPicker
 import io.lldab.ossuary.ui.theme.Background
 import io.lldab.ossuary.ui.theme.OnSurfaceMuted
+import io.lldab.ossuary.data.Lookup
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -67,6 +69,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 private const val OFFER_SEARCH_AFTER_MS = 4_000L
+
+/** How long a lookup may hold the sheet in `loading`: scanning has to work offline. */
+private const val LOOKUP_TIMEOUT_MS = 3_000L
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -86,7 +91,6 @@ fun ScanScreen(container: AppContainer) {
     val catalogVersion by container.collection.catalogVersion.collectAsState(initial = null)
     val names by produceState(emptyList<String>(), catalogVersion) { value = container.collection.names() }
     val source = remember { MlKitTextSource() }
-    DisposableEffect(Unit) { onDispose { source.close() } }
     val recognizer = remember { AtomicReference<Recognizer<ImageProxy>?>(null) }
     LaunchedEffect(names) {
         recognizer.set(if (names.isEmpty()) null else withContext(Dispatchers.Default) { Recognizer(source, NameCatalog(names)) })
@@ -123,16 +127,22 @@ fun ScanScreen(container: AppContainer) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(1_000); now = System.currentTimeMillis() } }
 
+    var lookupJob by remember { mutableStateOf<Job?>(null) }
+
     fun open(s: ScanSheet) {
         paused.set(true)
         sheet = s
-        scope.launch {
-            val l = container.collection.lookup(s.name, s.suggestedSet, s.suggestedNumber, s.lang)
+        lookupJob?.cancel()
+        lookupJob = scope.launch {
+            val l = withTimeoutOrNull(LOOKUP_TIMEOUT_MS) {
+                container.collection.lookup(s.name, s.suggestedSet, s.suggestedNumber, s.lang)
+            } ?: Lookup(null, null)
             sheet = sheet?.takeIf { it.name == s.name }?.withLookup(l)
         }
     }
 
     fun close() {
+        lookupJob?.cancel()
         sheet = null
         paused.set(false)
     }
@@ -141,14 +151,17 @@ fun ScanScreen(container: AppContainer) {
         recognitions.collect { rec ->
             when (rec) {
                 is Recognition.Card -> if (sheet == null) open(ScanSheet.of(rec))
-                Recognition.Token -> snackbar.showSnackbar("Tokens and emblems are not Cards")
+                Recognition.Token -> scope.launch {
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar("Tokens and emblems are not Cards")
+                }
             }
         }
     }
 
     Box(Modifier.fillMaxSize()) {
         if (hasCamera) {
-            CameraPreview(analyzer, Modifier.fillMaxSize())
+            CameraPreview(analyzer, Modifier.fillMaxSize(), onClosed = { source.close() })
         } else {
             Text("No camera permission: add Cards by name.", Modifier.align(Alignment.Center), color = OnSurfaceMuted)
         }
@@ -215,6 +228,7 @@ fun ScanScreen(container: AppContainer) {
                     scope.launch {
                         container.collection.add(s.draft(loc), s.quantity)
                         close()
+                        snackbar.currentSnackbarData?.dismiss()
                         snackbar.showSnackbar("Added ${s.quantity}× ${s.name}" + if (s.confirms) "" else " (Unconfirmed)")
                     }
                 }) { Text(s.addLabel) }

@@ -73,4 +73,11 @@ class ScanSheetTest {
         assertEquals(Finish.FOIL, s.finish)
         assertEquals(Finish.entries.toList(), ScanSheet.ofName("x").finishes)
     }
+
+    @Test fun aLateLookupDoesNotUndoAPick() {
+        val s = ScanSheet.of(rec).withLookup(Lookup(null, clb)).picked(mh3).withLookup(Lookup(clb, clb))
+        assertEquals(mh3, s.printing)
+        assertTrue(s.picked)
+        assertTrue(s.confirms)
+    }
 }

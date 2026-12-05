@@ -14,21 +14,28 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
  * Full-screen camera preview, frames to [analyzer] on one background thread, latest frame
  * only (a slow recognition drops frames instead of queueing them).
  */
 @Composable
-fun CameraPreview(analyzer: ImageAnalysis.Analyzer, modifier: Modifier = Modifier) {
+fun CameraPreview(analyzer: ImageAnalysis.Analyzer, modifier: Modifier = Modifier, onClosed: () -> Unit = {}) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val executor = remember { Executors.newSingleThreadExecutor() }
     val providerFuture = remember { ProcessCameraProvider.getInstance(context) }
+    val analysis = remember {
+        ImageAnalysis.Builder().setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
+    }
     DisposableEffect(Unit) {
         onDispose {
+            analysis.clearAnalyzer()
             if (providerFuture.isDone) providerFuture.get().unbindAll()
             executor.shutdown()
+            executor.awaitTermination(1, TimeUnit.SECONDS)
+            onClosed()
         }
     }
     AndroidView(modifier = modifier, factory = { ctx ->
@@ -36,10 +43,7 @@ fun CameraPreview(analyzer: ImageAnalysis.Analyzer, modifier: Modifier = Modifie
         providerFuture.addListener({
             val provider = providerFuture.get()
             val preview = Preview.Builder().build().also { it.setSurfaceProvider(view.surfaceProvider) }
-            val analysis = ImageAnalysis.Builder()
-                .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                .build()
-                .also { it.setAnalyzer(executor, analyzer) }
+            analysis.setAnalyzer(executor, analyzer)
             provider.unbindAll()
             provider.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
         }, ContextCompat.getMainExecutor(ctx))

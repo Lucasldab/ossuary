@@ -37,7 +37,8 @@ data class ScanSheet(
         get() = printing?.finishes?.mapNotNull { f -> Finish.entries.find { it.name.lowercase() == f } }
             ?.takeIf { it.isNotEmpty() } ?: Finish.entries.toList()
 
-    fun withLookup(l: Lookup): ScanSheet = withPrinting(l.suggested ?: l.default, suggested = l.suggested != null, picked = false)
+    fun withLookup(l: Lookup): ScanSheet =
+        if (picked) copy(loading = false) else withPrinting(l.suggested ?: l.default, suggested = l.suggested != null, picked = false)
 
     fun picked(p: Printing): ScanSheet = withPrinting(p, suggested = false, picked = true)
 
