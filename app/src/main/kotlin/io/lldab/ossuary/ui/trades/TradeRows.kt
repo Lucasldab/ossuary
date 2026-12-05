@@ -53,6 +53,12 @@ fun giveRows(d: TradeDraft, state: CollectionState): List<GiveRow> {
     return rows.map { (k, cs) -> GiveRow(k, cs) } + missing.map { GiveRow("missing:$it", emptyList(), it) }
 }
 
+/** The Card a long press on [row]'s tile removes: its last Card, or the one no longer in the Collection. */
+fun longPressGive(row: GiveRow): String = row.cards.lastOrNull()?.uuid ?: row.missing!!
+
+/** The snackbar after a long press: "Removed 1× Inkmoth Nexus". */
+fun removedText(title: String): String = "Removed $title"
+
 /**
  * One more Card for [row]: owned, alike, on no Trade's Give side; null when there is none. A Card in a
  * Location the line already takes from comes first, so a deck box is not emptied while the Trade binder has one.

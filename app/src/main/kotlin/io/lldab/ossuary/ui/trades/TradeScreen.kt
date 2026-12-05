@@ -5,6 +5,7 @@ import io.lldab.ossuary.ui.Notifier
 import io.lldab.ossuary.ui.TermButton
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -37,6 +38,9 @@ import io.lldab.ossuary.data.AppContainer
 import io.lldab.ossuary.data.CollectionState
 import io.lldab.ossuary.data.localNow
 import io.lldab.ossuary.domain.CompletedTrade
+import io.lldab.ossuary.domain.GetEntry
+import io.lldab.ossuary.domain.ListKind
+import io.lldab.ossuary.domain.ListView
 import io.lldab.ossuary.domain.Money
 import io.lldab.ossuary.domain.Side
 import io.lldab.ossuary.domain.SideTotal
@@ -46,6 +50,9 @@ import io.lldab.ossuary.domain.sideText
 import io.lldab.ossuary.domain.totals
 import io.lldab.ossuary.ui.Amount
 import io.lldab.ossuary.ui.CardRow
+import io.lldab.ossuary.ui.CardTile
+import io.lldab.ossuary.ui.ViewMenu
+import io.lldab.ossuary.ui.tileRows
 import io.lldab.ossuary.ui.OneLine
 import io.lldab.ossuary.ui.SlimField
 import io.lldab.ossuary.ui.counted
@@ -97,7 +104,16 @@ private fun OpenView(container: AppContainer, state: CollectionState, d: TradeDr
     val notifier = LocalNotifier.current
     var sheet by remember { mutableStateOf<String?>(null) }
     val totals = d.totals(state.cards, state.rates)
+    val view by container.settingsStore.view(ListKind.TRADES).collectAsState(ListView.OFF)
     fun edit(change: (TradeDraft) -> TradeDraft) { scope.launch { container.collection.editTrade(d.uuid, change) } }
+    fun giveTitle(row: GiveRow) = row.cards.firstOrNull()?.let { "${row.cards.size}× ${it.name ?: "Unidentified Card"}" } ?: "A Card no longer in the Collection"
+    fun givePrice(row: GiveRow) = if (row.cards.isEmpty()) Money.noPrice() else Money.totalParts(Money.total(row.cards), state.rates)
+    fun giveTap(row: GiveRow) {
+        // no Card to open a sheet on: a tap removes the line, with Undo
+        if (row.cards.isEmpty()) notifier.removedGive(container, d.uuid, listOf(row.missing!!)) else sheet = "give:${row.key}"
+    }
+    fun getPrice(e: GetEntry) = e.price(state.rates)?.let { Money.parts(it.eur * e.quantity, it.approx, state.rates) } ?: Money.noPrice()
+    fun getImage(e: GetEntry, small: Boolean) = e.draft.printing?.scryfallId?.let { container.imageUrl(it, small) }
 
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         item { TextButton(onClick = onBack) { OneLine("← Trades") } }
@@ -111,6 +127,7 @@ private fun OpenView(container: AppContainer, state: CollectionState, d: TradeDr
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     SlimField(name, { name = it; edit { t -> t.copy(name = it) } }, "Trade name", Modifier.weight(1f), enabled = d.open)
                     if (!showNote && note.isEmpty()) TextButton(enabled = d.open, onClick = { showNote = true }) { OneLine("+ note") }
+                    ViewMenu(view) { v -> scope.launch { container.settingsStore.setView(ListKind.TRADES, v) } }
                 }
                 if (showNote || note.isNotEmpty()) {
                     SlimField(note, { note = it; edit { t -> t.copy(note = it) } }, "Note", Modifier.fillMaxWidth(),
@@ -119,19 +136,28 @@ private fun OpenView(container: AppContainer, state: CollectionState, d: TradeDr
             }
         }
         item { SideHeader("Give side", totals.give, state.rates) }
-        items(giveRows(d, state), key = { it.key }) { row ->
-            val first = row.cards.firstOrNull()
-            val price = if (first != null) Money.totalParts(Money.total(row.cards), state.rates) else Money.noPrice()
-            CardRow(
-                title = first?.let { "${row.cards.size}× ${it.name ?: "Unidentified Card"}" } ?: "A Card no longer in the Collection",
-                meta = first?.let(::cardMeta).orEmpty(), eur = price.eur, sek = price.sek,
-                modifier = when {
-                    !d.open -> Modifier
-                    first != null -> Modifier.clickable { sheet = "give:${row.key}" }
-                    // no Card to open a sheet on: a tap removes the line, with Undo
-                    else -> Modifier.clickable { notifier.removedGive(container, d.uuid, listOf(row.missing!!)) }
-                },
-            )
+        val give = giveRows(d, state)
+        if (view == ListView.GRID) {
+            tileRows(give, { it.key }) { row, m ->
+                val first = row.cards.firstOrNull()
+                CardTile(giveTitle(row), givePrice(row).eur, first?.let { container.cardImage(it, small = false) },
+                    if (!d.open) m else m.combinedClickable(onClick = { giveTap(row) }, onLongClick = {
+                        val last = row.cards.lastOrNull()
+                        notifier.removedGive(container, d.uuid, listOf(longPressGive(row)),
+                            last?.let { removedText("1× ${it.name ?: "Unidentified Card"}") } ?: "Removed")
+                    }))
+            }
+        } else {
+            items(give, key = { it.key }) { row ->
+                val first = row.cards.firstOrNull()
+                val price = givePrice(row)
+                val rowsView = view == ListView.ROWS
+                CardRow(
+                    title = giveTitle(row), meta = first?.let(::cardMeta).orEmpty(), eur = price.eur, sek = price.sek,
+                    modifier = if (d.open) Modifier.clickable { giveTap(row) } else Modifier,
+                    thumb = rowsView, imageUrl = if (rowsView) first?.let { container.cardImage(it, small = true) } else null,
+                )
+            }
         }
         item {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -140,12 +166,23 @@ private fun OpenView(container: AppContainer, state: CollectionState, d: TradeDr
             }
         }
         item { SideHeader("Get side", totals.get, state.rates) }
-        items(d.get, key = { it.id }) { e ->
-            val price = e.price(state.rates)?.let { Money.parts(it.eur * e.quantity, it.approx, state.rates) } ?: Money.noPrice()
-            CardRow(
-                title = getTitle(e), meta = getMeta(e), eur = price.eur, sek = price.sek,
-                modifier = if (d.open) Modifier.clickable { sheet = "get:${e.id}" } else Modifier,
-            )
+        if (view == ListView.GRID) {
+            tileRows(d.get, { it.id }) { e, m ->
+                CardTile(getTitle(e), getPrice(e).eur, getImage(e, small = false),
+                    if (!d.open) m else m.combinedClickable(onClick = { sheet = "get:${e.id}" }, onLongClick = {
+                        notifier.removedGet(container, d.uuid, e, d.get.indexOfFirst { it.id == e.id }, removedText(getTitle(e)))
+                    }))
+            }
+        } else {
+            items(d.get, key = { it.id }) { e ->
+                val price = getPrice(e)
+                val rowsView = view == ListView.ROWS
+                CardRow(
+                    title = getTitle(e), meta = getMeta(e), eur = price.eur, sek = price.sek,
+                    modifier = if (d.open) Modifier.clickable { sheet = "get:${e.id}" } else Modifier,
+                    thumb = rowsView, imageUrl = if (rowsView) getImage(e, small = true) else null,
+                )
+            }
         }
         item {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -180,11 +217,11 @@ private fun OpenView(container: AppContainer, state: CollectionState, d: TradeDr
         } else GetSheet(container, d, s.removePrefix("get:")) { sheet = null }
     }
 
-    if (picking) GivePicker(state, d.uuid, onPick = { c -> picking = false; scope.launch { container.collection.give(d.uuid, c) } }, onDismiss = { picking = false })
+    if (picking) GivePicker(container, state, view, onPick = { c -> picking = false; scope.launch { container.collection.give(d.uuid, c) } }, onDismiss = { picking = false })
 }
 
 @Composable
-private fun GivePicker(state: CollectionState, trade: String, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+private fun GivePicker(container: AppContainer, state: CollectionState, view: ListView, onPick: (String) -> Unit, onDismiss: () -> Unit) {
     var query by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss, shape = androidx.compose.ui.graphics.RectangleShape,
@@ -197,7 +234,10 @@ private fun GivePicker(state: CollectionState, trade: String, onPick: (String) -
                 LazyColumn(Modifier.heightIn(max = 360.dp)) {
                     items(rows, key = { it.uuid }) { c ->
                         val price = c.priceEur?.let { Money.parts(it, c.priceApprox, state.rates) } ?: Money.noPrice()
-                        CardRow("1× " + (c.name ?: "Unidentified Card"), cardMeta(c), price.eur, price.sek, Modifier.clickable { onPick(c.uuid) })
+                        // a dialog is too narrow for tiles: grid shows rows here
+                        val thumb = view != ListView.OFF
+                        CardRow("1× " + (c.name ?: "Unidentified Card"), cardMeta(c), price.eur, price.sek, Modifier.clickable { onPick(c.uuid) },
+                            thumb = thumb, imageUrl = if (thumb) container.cardImage(c, small = true) else null)
                     }
                 }
             }
@@ -212,9 +252,15 @@ private fun CompletedView(container: AppContainer, state: CollectionState, t: Co
     val scope = rememberCoroutineScope()
     var ask by remember { mutableStateOf(false) }
     val totals = t.totals(state.rates, state.cards)
+    val view by container.settingsStore.view(ListKind.TRADES).collectAsState(ListView.OFF)
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         item { TextButton(onClick = onBack) { OneLine("← Trades") } }
-        item { Text(t.label, style = MaterialTheme.typography.titleMedium) }
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OneLine(t.label, Modifier.weight(1f), MaterialTheme.typography.titleMedium)
+                ViewMenu(view) { v -> scope.launch { container.settingsStore.setView(ListKind.TRADES, v) } }
+            }
+        }
         item {
             Text("completed ${Money.day(t.completedAt)}" + if (t.pending) " · waiting for hearth" else "",
                 style = MaterialTheme.typography.labelSmall, color = OnSurfaceMuted)
@@ -222,11 +268,22 @@ private fun CompletedView(container: AppContainer, state: CollectionState, t: Co
         t.note?.let { item { Text(it, style = MaterialTheme.typography.bodySmall) } }
         for ((side, title) in listOf(Side.GIVE to "Give side", Side.GET to "Get side")) {
             item { SideHeader(title, if (side == Side.GIVE) totals.give else totals.get, state.rates) }
-            items(t.side(side), key = { "${side.name}-${it.card}" }) { tc ->
-                val card = state.card(tc.card)
-                val price = tc.valueEur?.let { Money.parts(it, tc.valueApprox, state.rates) } ?: Money.noPrice()
-                CardRow(card?.let { "1× " + (it.name ?: "Unidentified Card") } ?: "A Card no longer in the Collection",
-                    card?.let(::cardMeta).orEmpty(), price.eur, price.sek)
+            val cards = t.side(side)
+            fun title(card: io.lldab.ossuary.domain.Card?) = card?.let { "1× " + (it.name ?: "Unidentified Card") } ?: "A Card no longer in the Collection"
+            fun price(tc: io.lldab.ossuary.domain.TradeCard) = tc.valueEur?.let { Money.parts(it, tc.valueApprox, state.rates) } ?: Money.noPrice()
+            if (view == ListView.GRID) {
+                tileRows(cards, { "${side.name}-${it.card}" }) { tc, m ->
+                    val card = state.card(tc.card)
+                    CardTile(title(card), price(tc).eur, card?.let { container.cardImage(it, small = false) }, m)
+                }
+            } else {
+                items(cards, key = { "${side.name}-${it.card}" }) { tc ->
+                    val card = state.card(tc.card)
+                    val price = price(tc)
+                    val rowsView = view == ListView.ROWS
+                    CardRow(title(card), card?.let(::cardMeta).orEmpty(), price.eur, price.sek,
+                        thumb = rowsView, imageUrl = if (rowsView) card?.let { container.cardImage(it, small = true) } else null)
+                }
             }
         }
         item {
@@ -248,11 +305,17 @@ private fun CompletedView(container: AppContainer, state: CollectionState, t: Co
 }
 
 /** Remove [cards] from the Give side of [trade]; the snackbar's Undo puts them back. */
-internal fun Notifier.removedGive(container: AppContainer, trade: String, cards: List<String>) = undoable(
-    "Removed",
+internal fun Notifier.removedGive(container: AppContainer, trade: String, cards: List<String>, message: String = "Removed") = undoable(
+    message,
     act = { container.collection.editTrade(trade) { t -> cards.fold(t) { acc, c -> acc.withoutGive(c) } } },
 ) {
     // the Card may have gone Gone or onto another Trade meanwhile: the same checks as adding it
     val why = cards.mapNotNull { container.collection.giveWhy(trade, it) }
     if (why.isNotEmpty()) say("Not put back: " + why.distinct().joinToString("; "))
 }
+
+/** Remove the Get line [entry] (at [index]) from [trade]; the snackbar's Undo puts it back where it was. */
+internal fun Notifier.removedGet(container: AppContainer, trade: String, entry: GetEntry, index: Int, message: String) = undoable(
+    message,
+    act = { container.collection.editTrade(trade) { it.withoutGet(entry.id) } },
+) { container.collection.editTrade(trade) { it.withGetBack(entry, index) } }

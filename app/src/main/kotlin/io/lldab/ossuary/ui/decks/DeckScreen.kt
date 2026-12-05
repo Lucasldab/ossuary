@@ -26,10 +26,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.dp
 import io.lldab.ossuary.data.AppContainer
+import io.lldab.ossuary.domain.ListKind
+import io.lldab.ossuary.domain.ListView
 import io.lldab.ossuary.domain.Money
 import io.lldab.ossuary.domain.coverage
 import io.lldab.ossuary.ui.Amount
 import io.lldab.ossuary.ui.CardRow
+import io.lldab.ossuary.ui.CardTile
+import io.lldab.ossuary.ui.ViewMenu
+import io.lldab.ossuary.ui.tileRows
 import io.lldab.ossuary.ui.Hairline
 import io.lldab.ossuary.ui.LocalNotifier
 import io.lldab.ossuary.ui.OneLine
@@ -44,6 +49,7 @@ import kotlinx.coroutines.launch
 fun DeckScreen(container: AppContainer, uuid: String, onFind: (String) -> Unit, onBack: () -> Unit) {
     val state by container.state.collectAsState()
     val scope = rememberCoroutineScope()
+    val view by container.settingsStore.view(ListKind.DECKS).collectAsState(ListView.OFF)
     val notifier = LocalNotifier.current
     BackHandler(onBack = onBack)
     val deck = state.deck(uuid)
@@ -61,6 +67,8 @@ fun DeckScreen(container: AppContainer, uuid: String, onFind: (String) -> Unit, 
     val rates = state.rates
     val body = MaterialTheme.typography.bodyMedium
     val small = MaterialTheme.typography.labelSmall
+    val rowsView = view == ListView.ROWS
+    fun image(id: String?, thumb: Boolean) = id?.let { container.imageUrl(it, small = thumb) }
 
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
         item { TermButton("← Decks", onBack) }
@@ -80,6 +88,7 @@ fun DeckScreen(container: AppContainer, uuid: String, onFind: (String) -> Unit, 
                 TermButton("Delete Deck", onClick = {
                     notifier.undoable("Deck deleted", act = { container.collection.deleteDeck(uuid); true }) { container.collection.restoreDeck(deck) }
                 })
+                ViewMenu(view) { v -> scope.launch { container.settingsStore.setView(ListKind.DECKS, v) } }
             }
         }
         if (c.missing.isNotEmpty()) {
@@ -90,18 +99,27 @@ fun DeckScreen(container: AppContainer, uuid: String, onFind: (String) -> Unit, 
                     rates?.let { OneLine(Money.rateNote(it), style = small, color = OnSurfaceMuted) }
                 }
             }
-            items(c.missing, key = { "m:" + it.name }) { r ->
+            fun eur(r: io.lldab.ossuary.domain.MissingRow) = r.costEur?.let { "≈" + Money.eur(it) } ?: "no price"
+            if (view == ListView.GRID) tileRows(c.missing, { "m:" + it.name }) { r, m -> CardTile(missingText(r), eur(r), image(r.image, false), m) }
+            else items(c.missing, key = { "m:" + it.name }) { r ->
                 val cost = r.costEur
-                CardRow(missingText(r), "", cost?.let { "≈" + Money.eur(it) } ?: "no price", cost?.let { rates?.let { x -> Money.sek(it, x) } })
+                CardRow(missingText(r), "", eur(r), cost?.let { rates?.let { x -> Money.sek(it, x) } },
+                    thumb = rowsView, imageUrl = if (rowsView) image(r.image, true) else null)
             }
         }
         if (c.owned.isNotEmpty()) {
             item { OneLine("Owned", Modifier.padding(top = 12.dp, start = 6.dp), MaterialTheme.typography.titleSmall) }
-            items(c.owned, key = { "o:" + it.name }) { CardRow(wantedTitle(it.name, it.wanted), ownedMeta(it), "", null) }
+            if (view == ListView.GRID) tileRows(c.owned, { "o:" + it.name }) { r, m -> CardTile(wantedTitle(r.name, r.wanted), "", image(r.image, false), m) }
+            else items(c.owned, key = { "o:" + it.name }) {
+                CardRow(wantedTitle(it.name, it.wanted), ownedMeta(it), "", null, thumb = rowsView, imageUrl = if (rowsView) image(it.image, true) else null)
+            }
         }
         if (c.shared.isNotEmpty()) {
             item { OneLine("Shared", Modifier.padding(top = 12.dp, start = 6.dp), MaterialTheme.typography.titleSmall) }
-            items(c.shared, key = { "s:" + it.name }) { CardRow(wantedTitle(it.name, it.wanted), sharedMeta(it), "", null) }
+            if (view == ListView.GRID) tileRows(c.shared, { "s:" + it.name }) { r, m -> CardTile(wantedTitle(r.name, r.wanted), "", image(r.image, false), m) }
+            else items(c.shared, key = { "s:" + it.name }) {
+                CardRow(wantedTitle(it.name, it.wanted), sharedMeta(it), "", null, thumb = rowsView, imageUrl = if (rowsView) image(it.image, true) else null)
+            }
         }
         if (c.notCardNames.isNotEmpty()) {
             item { OneLine("Not a Card name", Modifier.padding(top = 12.dp, start = 6.dp), MaterialTheme.typography.titleSmall) }

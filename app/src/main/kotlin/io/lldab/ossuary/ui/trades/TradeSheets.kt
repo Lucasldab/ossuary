@@ -124,9 +124,7 @@ fun GetSheet(container: AppContainer, trade: TradeDraft, entryId: String, onDism
                 TermButton("Remove", {
                     onDismiss()
                     val index = d.get.indexOfFirst { it.id == e.id }
-                    notifier.undoable("Removed", act = { container.collection.editTrade(trade.uuid) { it.withoutGet(e.id) } }) {
-                        container.collection.editTrade(trade.uuid) { it.withGetBack(e, index) }
-                    }
+                    notifier.removedGet(container, trade.uuid, e, index, "Removed")
                 })
             }
         }
