@@ -13,6 +13,9 @@ import io.lldab.ossuary.domain.Status
 
 class FakeHearth : Hearth {
     var reachable = true
+    /** Settings has no address: every call fails before anything is sent. */
+    var noAddress = false
+    var printingCalls = 0
     var authorized = true
     var failPull = false
     /** Apply the next N batches, then lose the answer (a dropped connection). */
@@ -38,6 +41,7 @@ class FakeHearth : Hearth {
     private val outcomes = mutableMapOf<String, CommandResult>()
 
     private fun gate() {
+        if (noAddress) throw HearthException(null, "no address", noAddress = true)
         if (!reachable) throw HearthException(null, "unreachable")
         if (!authorized) throw HearthException(401, "unauthorized")
     }
@@ -111,6 +115,7 @@ class FakeHearth : Hearth {
 
     override suspend fun printing(set: String, number: String): Printing? {
         gate()
+        printingCalls++
         if (printingDelayMs > 0) kotlinx.coroutines.delay(printingDelayMs)
         return printings.find { it.set == set && it.number == number }
     }

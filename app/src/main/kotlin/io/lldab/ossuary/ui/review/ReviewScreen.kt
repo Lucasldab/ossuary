@@ -56,7 +56,7 @@ fun ReviewScreen(container: AppContainer) {
                         val url = if (c.hasCrop) container.cropUrl(c.uuid) else c.scryfallId?.let { container.imageUrl(it) }
                         CardImage(url, Modifier.size(width = 60.dp, height = 84.dp))
                         Column {
-                            Text(c.name ?: "Unidentified card", style = MaterialTheme.typography.bodyMedium)
+                            Text(c.name ?: "Unidentified Card", style = MaterialTheme.typography.bodyMedium)
                             Text(listOfNotNull(statusText(c.status), c.set?.let { "${it.uppercase()} #${c.number}" },
                                 "scanned ${Money.day(c.scannedAt)}").joinToString(" · "),
                                 style = MaterialTheme.typography.bodySmall, color = OnSurfaceMuted)
@@ -69,7 +69,7 @@ fun ReviewScreen(container: AppContainer) {
     }
 
     picking?.let { c ->
-        PrintingPicker(container, c.name, c.lang, c.scryfallId, onPick = { p ->
+        PrintingPicker(container, c.name, c.lang, null, onPick = { p ->
             picking = null
             scope.launch { container.collection.confirm(c.uuid, p) }
         }, onDismiss = { picking = null })

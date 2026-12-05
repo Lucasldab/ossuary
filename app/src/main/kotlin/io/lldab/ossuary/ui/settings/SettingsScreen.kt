@@ -22,9 +22,15 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import io.lldab.ossuary.data.AppContainer
 import io.lldab.ossuary.data.HearthStatus
+import io.lldab.ossuary.data.HttpHearth
 import io.lldab.ossuary.data.Urls
+import io.lldab.ossuary.data.cleanToken
+import io.lldab.ossuary.ui.counted
 import io.lldab.ossuary.ui.theme.ErrorRed
+import io.lldab.ossuary.ui.waitingText
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 @Composable
 fun SettingsScreen(container: AppContainer) {
@@ -51,10 +57,15 @@ fun SettingsScreen(container: AppContainer) {
                     problem = "Not an http(s) address"
                 } else {
                     problem = null
+                    val newToken = token.takeIf { it.isNotBlank() }?.let(::cleanToken)
                     scope.launch {
                         container.settingsStore.setServer(url)
-                        if (token.isNotBlank()) container.settingsStore.setToken(token)
+                        if (newToken != null) container.settingsStore.setToken(newToken)
                         token = ""
+                        // hearth reads settings through a StateFlow: sync once it has the new ones
+                        withTimeoutOrNull(2_000) {
+                            container.settings.first { it.serverUrl == url && (newToken == null || it.token == newToken) }
+                        }
                         container.collection.sync()
                     }
                 }
@@ -67,9 +78,10 @@ fun SettingsScreen(container: AppContainer) {
                 HearthStatus.UNREACHABLE -> "hearth unreachable"
                 HearthStatus.UNAUTHORIZED -> "The token is wrong: hearth refused it"
                 HearthStatus.UNKNOWN -> "Not synced yet"
+                HearthStatus.NO_ADDRESS -> HttpHearth.NO_ADDRESS
             },
-            color = if (state.hearth == HearthStatus.UNAUTHORIZED) ErrorRed else MaterialTheme.colorScheme.onBackground,
+            color = if (state.hearth == HearthStatus.UNAUTHORIZED || state.hearth == HearthStatus.NO_ADDRESS) ErrorRed else MaterialTheme.colorScheme.onBackground,
         )
-        Text("${state.waiting} changes waiting · ${state.owned.size} Cards", style = MaterialTheme.typography.bodySmall)
+        Text("${waitingText(state.waiting)} · ${counted(state.owned.size, "Card")}", style = MaterialTheme.typography.bodySmall)
     }
 }

@@ -63,7 +63,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 },
                             )
-                            HearthBanner(state)
+                            HearthBanner(state, onOpenSettings = { nav.navigate("settings") { launchSingleTop = true } })
                         }
                     },
                     bottomBar = {

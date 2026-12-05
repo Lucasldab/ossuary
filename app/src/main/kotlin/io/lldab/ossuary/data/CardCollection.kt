@@ -29,7 +29,8 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.UUID
 
-enum class HearthStatus { UNKNOWN, OK, UNREACHABLE, UNAUTHORIZED }
+/** NO_ADDRESS: Settings has no usable address for hearth, so nothing is sent. */
+enum class HearthStatus { UNKNOWN, OK, UNREACHABLE, UNAUTHORIZED, NO_ADDRESS }
 
 data class Refusal(val id: String, val card: String?, val summary: String, val reason: String, val at: String)
 
@@ -132,11 +133,17 @@ class CardCollection(
         enqueue(listOf(Command.Confirm(newId(), card, printing.scryfallId)), printing,
             "Confirm ${nameOf(card)} as ${printing.set.uppercase()} #${printing.number}")
 
-    /** The new Finish's Price needs the Printing: asked of hearth, or none until the next snapshot. */
+    /**
+     * The new Finish's Price needs the Printing: asked of hearth after the change is in the
+     * outbox (a caller that goes away meanwhile loses only the price), or none until the next snapshot.
+     */
     suspend fun setFinish(card: String, finish: Finish) {
-        val c = current().card(card)
-        val hint = if (c?.set != null && c.number != null) withTimeoutOrNull(HINT_WAIT_MS) { quietly { hearth.printing(c.set, c.number) } } else null
-        enqueue(listOf(Command.SetFinish(newId(), card, finish)), hint, "${nameOf(card)}: ${finish.label}")
+        val command = Command.SetFinish(newId(), card, finish)
+        enqueue(listOf(command), null, "${nameOf(card)}: ${finish.label}")
+        val c = current().card(card) ?: return
+        if (c.set == null || c.number == null) return
+        val hint = withTimeoutOrNull(HINT_WAIT_MS) { quietly { hearth.printing(c.set, c.number) } } ?: return
+        dao.setHint(command.id, OssuaryJson.encodeToString(Printing.serializer(), hint))
     }
 
     suspend fun setCondition(card: String, condition: Condition) =
@@ -150,10 +157,14 @@ class CardCollection(
 
     suspend fun discard(card: String) = enqueue(listOf(Command.Discard(newId(), card)), null, "Discard ${nameOf(card)}")
 
-    /** A new Location; returns its uuid. */
+    /**
+     * A new Location; returns its uuid. A Location with the same name (case and surrounding
+     * spaces aside) is that Location: hearth refuses a second one, and every Card added to it.
+     */
     suspend fun addLocation(name: String): String {
-        val uuid = newId()
         val clean = name.trim()
+        current().locations.find { it.name.trim().equals(clean, ignoreCase = true) }?.let { return it.uuid }
+        val uuid = newId()
         enqueue(listOf(Command.AddLocation(newId(), Location(uuid, clean))), null, "New Location $clean")
         return uuid
     }
@@ -192,7 +203,11 @@ class CardCollection(
             }
             HearthStatus.OK
         } catch (e: HearthException) {
-            if (e.unauthorized) HearthStatus.UNAUTHORIZED else HearthStatus.UNREACHABLE
+            when {
+                e.noAddress -> HearthStatus.NO_ADDRESS
+                e.unauthorized -> HearthStatus.UNAUTHORIZED
+                else -> HearthStatus.UNREACHABLE
+            }
         } catch (e: IOException) {
             HearthStatus.UNREACHABLE
         }
@@ -267,7 +282,7 @@ class CardCollection(
 
     private suspend fun current(): CollectionState = state.first()
 
-    private suspend fun nameOf(card: String): String = current().card(card)?.name ?: "Unidentified card"
+    private suspend fun nameOf(card: String): String = current().card(card)?.name ?: "Unidentified Card"
 
     private suspend fun <T> quietly(block: suspend () -> T?): T? = try {
         block()

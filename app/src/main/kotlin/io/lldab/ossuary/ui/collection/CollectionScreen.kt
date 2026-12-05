@@ -29,6 +29,7 @@ import io.lldab.ossuary.data.AppContainer
 import io.lldab.ossuary.domain.Money
 import io.lldab.ossuary.ui.Amount
 import io.lldab.ossuary.ui.LocationMenu
+import io.lldab.ossuary.ui.counted
 import io.lldab.ossuary.ui.NewLocationDialog
 import io.lldab.ossuary.ui.tappable
 import io.lldab.ossuary.ui.theme.OnSurfaceMuted
@@ -68,7 +69,7 @@ fun CollectionScreen(container: AppContainer) {
         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Column {
                 Amount(Money.totalText(total, state.rates), style = MaterialTheme.typography.titleLarge)
-                Text(listOfNotNull("${shown.size} Cards", state.rates?.let { Money.rateNote(it) }).joinToString(" · "),
+                Text(listOfNotNull(counted(shown.size, "Card"), state.rates?.let { Money.rateNote(it) }).joinToString(" · "),
                     style = MaterialTheme.typography.labelSmall, color = OnSurfaceMuted)
             }
             LocationMenu(state.locations, location, onSelect = { location = it }, allowAll = true, onNew = { newLocation = true })

@@ -50,7 +50,7 @@ fun CardDetail(container: AppContainer, card: Card) {
             val url = c.scryfallId?.let { container.imageUrl(it) } ?: c.uuid.takeIf { c.hasCrop }?.let { container.cropUrl(it) }
             CardImage(url, Modifier.size(width = 100.dp, height = 140.dp))
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(c.name ?: "Unidentified card", style = MaterialTheme.typography.titleMedium)
+                Text(c.name ?: "Unidentified Card", style = MaterialTheme.typography.titleMedium)
                 Text(listOfNotNull(c.set?.let { "${it.uppercase()} #${c.number}" }, statusText(c.status),
                     "EN price".takeIf { c.lang != "en" }, "waiting for hearth".takeIf { c.pending }).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall, color = OnSurfaceMuted)
@@ -59,24 +59,19 @@ fun CardDetail(container: AppContainer, card: Card) {
                 Text("scanned ${Money.day(c.scannedAt)}", style = MaterialTheme.typography.labelSmall, color = OnSurfaceMuted)
             }
         }
-        val gone = c.goneAt
-        if (gone != null) {
-            Text("Gone since ${Money.day(gone)}", color = OnSurfaceMuted)
+        // Gone Cards never open here: the Collection lists owned Cards only (v0.1 has no history screen).
+        OutlinedButton(onClick = { picking = true }) { Text(if (c.name == null) "Name it" else "Change printing") }
+        ChoiceRow(Finish.entries.toList(), c.finish, { it.label }) { f -> scope.launch { container.collection.setFinish(c.uuid, f) } }
+        ChoiceRow(Condition.entries.toList(), c.condition, { it.name }) { k -> scope.launch { container.collection.setCondition(c.uuid, k) } }
+        Row {
+            Text("Location", Modifier.padding(top = 12.dp), color = OnSurfaceMuted)
+            LocationMenu(state.locations, c.location, onSelect = { uuid ->
+                uuid?.let { scope.launch { container.collection.move(c.uuid, it) } }
+            }, allowAll = false, onNew = null)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { ask = Ask.GONE }) { Text("Mark Gone") }
             OutlinedButton(onClick = { ask = Ask.DISCARD }) { Text("Discard") }
-        } else {
-            OutlinedButton(onClick = { picking = true }) { Text(if (c.name == null) "Name it" else "Change printing") }
-            ChoiceRow(Finish.entries.toList(), c.finish, { it.label }) { f -> scope.launch { container.collection.setFinish(c.uuid, f) } }
-            ChoiceRow(Condition.entries.toList(), c.condition, { it.name }) { k -> scope.launch { container.collection.setCondition(c.uuid, k) } }
-            Row {
-                Text("Location", Modifier.padding(top = 12.dp), color = OnSurfaceMuted)
-                LocationMenu(state.locations, c.location, onSelect = { uuid ->
-                    uuid?.let { scope.launch { container.collection.move(c.uuid, it) } }
-                }, allowAll = false, onNew = null)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { ask = Ask.GONE }) { Text("Mark Gone") }
-                OutlinedButton(onClick = { ask = Ask.DISCARD }) { Text("Discard") }
-            }
         }
     }
 

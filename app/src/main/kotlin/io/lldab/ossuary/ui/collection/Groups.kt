@@ -37,7 +37,7 @@ fun groupContaining(cards: List<Card>, query: String, location: String?, uuid: S
 fun groupLabel(g: Group): String {
     val c = g.first
     return listOfNotNull(
-        "${g.cards.size}× ${c.name ?: "Unidentified card"}",
+        "${g.cards.size}× ${c.name ?: "Unidentified Card"}",
         c.set?.let { "${it.uppercase()} #${c.number}" },
         c.finish.takeIf { it != Finish.NONFOIL }?.label,
         c.condition.name,

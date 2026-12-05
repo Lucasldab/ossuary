@@ -20,7 +20,8 @@ android {
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         resourceConfigurations += listOf("en")
-        buildConfigField("String", "DEFAULT_SERVER", "\"http://hearth:8105\"")
+        // No default address: each install enters its own hearth in Settings.
+        buildConfigField("String", "DEFAULT_SERVER", "\"\"")
         buildConfigField("String", "DEFAULT_TOKEN", "\"\"")
     }
 

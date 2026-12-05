@@ -8,6 +8,8 @@ import io.lldab.ossuary.domain.Prices
 import io.lldab.ossuary.domain.Printing
 import io.lldab.ossuary.domain.Status
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -225,5 +227,57 @@ class CardCollectionTest {
         assertEquals(HearthStatus.OK, collection.sync())
         assertEquals(1, state().cards.size)
         assertEquals(0, state().waiting)
+    }
+
+    // I2: the change is in the outbox before the price hint is asked for.
+    @Test fun aFinishChangeSurvivesItsCallerGoingAway() = runTest {
+        hearth.printings += mh3
+        val (uuid) = collection.add(draft(), 1)
+        collection.sync()
+        hearth.printingDelayMs = 10_000
+        val job = launch { collection.setFinish(uuid, Finish.FOIL) }
+        while (hearth.printingCalls == 0) yield()
+        job.cancel()
+        job.join()
+        assertEquals(1, state().waiting)
+        assertEquals(Finish.FOIL, state().card(uuid)!!.finish)
+        collection.sync()
+        assertEquals(Finish.FOIL, hearth.cards.getValue(uuid).finish)
+    }
+
+    @Test fun aFinishChangeGetsItsPriceFromTheHint() = runTest {
+        hearth.printings += mh3
+        val (uuid) = collection.add(draft(), 1)
+        collection.sync()
+        collection.setFinish(uuid, Finish.FOIL)
+        assertEquals(3.10, state().card(uuid)!!.priceEur!!, 0.0)
+    }
+
+    // I4: hearth refuses a second Location with the same name, and every Card added to it.
+    @Test fun aNewLocationWithAKnownNameIsTheKnownOne() = runTest {
+        collection.sync()
+        val before = changes
+        assertEquals("loc-1", collection.addLocation("  trade BINDER "))
+        assertEquals(before, changes)
+        assertEquals(0, state().waiting)
+        val deck = collection.addLocation("Deck box")
+        assertEquals(deck, collection.addLocation("deck box"))
+        assertEquals(1, state().waiting)
+    }
+
+    @Test fun noAddressIsItsOwnStatusAndSendsNothing() = runTest {
+        collection.add(draft(printing = null), 1)
+        hearth.noAddress = true
+        assertEquals(HearthStatus.NO_ADDRESS, collection.sync())
+        assertEquals(HearthStatus.NO_ADDRESS, state().hearth)
+        assertTrue(hearth.batches.isEmpty())
+        assertEquals(1, state().waiting)
+    }
+
+    @Test fun anUnknownCardIsAnUnidentifiedCard() = runTest {
+        hearth.refuse = { "no card" }
+        collection.markGone("nope")
+        collection.sync()
+        assertEquals("Unidentified Card: Gone", state().refusals.single().summary)
     }
 }

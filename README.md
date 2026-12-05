@@ -20,5 +20,6 @@ against a local server on 127.0.0.1:18105.
 
 ## Install
 
-Releases are on GitHub; install and update with Obtainium. In Settings, enter the
-server address and its token.
+Releases are on GitHub; install and update with Obtainium. In Settings, enter your
+hearth's address, e.g. http://hearth:8105, and its token. Until then the app says
+"Set hearth's address in Settings" and sends nothing.

@@ -1,11 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Cleartext only to hearth over the tailnet: tailscale serve (tcp 8105) carries
-  plain HTTP inside WireGuard. Everything else must be HTTPS.
+  The app's only peer is the hearth address entered in Settings, reached over the
+  tailnet: tailscale carries its plain HTTP inside WireGuard. The address is the
+  user's own, so it cannot be listed here; cleartext is allowed for it.
 -->
-<network-security-config>
-    <base-config cleartextTrafficPermitted="false" />
-    <domain-config cleartextTrafficPermitted="true">
-        <domain includeSubdomains="false">hearth</domain>
-    </domain-config>
+<network-security-config xmlns:tools="http://schemas.android.com/tools">
+    <base-config cleartextTrafficPermitted="true" tools:ignore="InsecureBaseConfiguration" />
 </network-security-config>

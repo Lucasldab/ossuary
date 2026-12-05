@@ -8,6 +8,7 @@ import io.lldab.ossuary.domain.OssuaryJson
 import io.lldab.ossuary.domain.Printing
 import io.lldab.ossuary.domain.Snapshot
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerializationException
@@ -16,6 +17,8 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
@@ -26,6 +29,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /**
  * Adds `Authorization: Bearer <token>` to requests for the configured server only, so
@@ -76,28 +81,49 @@ class HttpHearth(
 
     private fun url(vararg segments: String, query: HttpUrl.Builder.() -> Unit = {}): HttpUrl {
         val base = settings().serverUrl.trim().trimEnd('/').toHttpUrlOrNull()
-            ?: throw HearthException(null, "bad server address in Settings")
+            ?: throw HearthException(null, NO_ADDRESS, noAddress = true)
         return base.newBuilder().apply { segments.forEach { addPathSegment(it) } }.apply(query).build()
     }
 
     private suspend fun <T> get(url: HttpUrl, s: KSerializer<T>): T = call(Request.Builder().url(url).get().build(), s)
 
+    /** Cancelling the caller (a timeout, a screen that goes away) cancels the request itself. */
     private suspend fun <T> call(req: Request, s: KSerializer<T>): T = withContext(Dispatchers.IO) {
         try {
-            http.newCall(req).execute().use { r ->
-                val text = r.body?.string().orEmpty()
-                if (!r.isSuccessful) throw HearthException(r.code, errorText(text) ?: "HTTP ${r.code}")
-                OssuaryJson.decodeFromString(s, text)
-            }
+            val (code, text) = fetch(req)
+            if (code !in 200..299) throw HearthException(code, errorText(text) ?: "HTTP $code")
+            OssuaryJson.decodeFromString(s, text)
         } catch (e: HearthException) {
             throw e
         } catch (e: SerializationException) {
             throw HearthException(null, "hearth answered something unreadable")
         } catch (e: IOException) {
-            throw HearthException(null, e.message ?: "hearth unreachable")
+            throw HearthException(null, "hearth unreachable" + (e.message?.let { ": $it" } ?: ""))
         }
+    }
+
+    private suspend fun fetch(req: Request): Pair<Int, String> = suspendCancellableCoroutine { cont ->
+        val call = http.newCall(req)
+        cont.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) = cont.resumeWithException(e)
+
+            override fun onResponse(call: Call, response: Response) {
+                val got = try {
+                    response.use { it.code to it.body?.string().orEmpty() }
+                } catch (e: IOException) {
+                    cont.resumeWithException(e)
+                    return
+                }
+                cont.resume(got)
+            }
+        })
     }
 
     private fun errorText(body: String): String? =
         runCatching { OssuaryJson.parseToJsonElement(body).jsonObject["error"]?.jsonPrimitive?.content }.getOrNull()
+
+    companion object {
+        const val NO_ADDRESS = "Set hearth's address in Settings"
+    }
 }

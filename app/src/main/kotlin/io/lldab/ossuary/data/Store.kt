@@ -74,6 +74,10 @@ interface StoreDao {
     @Insert
     suspend fun enqueue(rows: List<OutboxRow>)
 
+    /** The Printing a command's Price is shown from, when it arrives after the command. */
+    @Query("UPDATE outbox SET hint = :hint WHERE id = :id")
+    suspend fun setHint(id: String, hint: String)
+
     @Query("UPDATE outbox SET sent = 1 WHERE id IN (:ids)")
     suspend fun markSent(ids: List<String>)
 

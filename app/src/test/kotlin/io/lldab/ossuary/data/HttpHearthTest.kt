@@ -5,11 +5,14 @@ import io.lldab.ossuary.domain.Condition
 import io.lldab.ossuary.domain.Finish
 import io.lldab.ossuary.domain.NewCard
 import io.lldab.ossuary.domain.Status
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import okhttp3.Request
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -116,6 +119,27 @@ class HttpHearthTest {
     @Test fun unreachable() = runTest {
         server.shutdown()
         expectFailure(null) { hearth.collection() }
+    }
+
+    // A hung hearth (accepts, never answers): a timeout around a call must stop the request,
+    // not wait for OkHttp's 60 s read timeout.
+    @Test fun aTimeoutCancelsAHungRequest() = runBlocking {
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+        val http = buildHttpClient { settings }
+        val hung = HttpHearth(http) { settings }
+        val started = System.nanoTime()
+        assertNull(withTimeoutOrNull(300) { hung.printing("mh3", "250") })
+        val tookMs = (System.nanoTime() - started) / 1_000_000
+        assertTrue("took $tookMs ms", tookMs < 2_000)
+        val deadline = System.nanoTime() + 2_000_000_000L
+        while (http.dispatcher.runningCallsCount() > 0 && System.nanoTime() < deadline) Thread.sleep(10)
+        assertEquals(0, http.dispatcher.runningCallsCount())
+    }
+
+    @Test fun noAddressMeansNoRequest() = runTest {
+        settings = settings.copy(serverUrl = "")
+        assertTrue(expectFailure(null) { hearth.collection() }.noAddress)
+        assertEquals(0, server.requestCount)
     }
 
     @Test fun theTokenGoesOnlyToTheServer() {

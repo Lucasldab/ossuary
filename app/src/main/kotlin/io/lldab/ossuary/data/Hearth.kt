@@ -10,8 +10,9 @@ import java.io.IOException
 /**
  * hearth failed: [code] is its HTTP status, or null when it could not be reached or
  * answered something unreadable. The message is hearth's own `{"error": …}` text.
+ * [noAddress]: Settings has no usable address, so nothing was sent.
  */
-class HearthException(val code: Int?, message: String) : IOException(message) {
+class HearthException(val code: Int?, message: String, val noAddress: Boolean = false) : IOException(message) {
     /** The token was refused: fixable in Settings; nothing leaves the outbox meanwhile. */
     val unauthorized: Boolean get() = code == 401 || code == 403
 }

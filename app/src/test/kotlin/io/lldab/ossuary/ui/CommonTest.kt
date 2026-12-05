@@ -14,5 +14,14 @@ class CommonTest {
         assertEquals("hearth unreachable · 1 change waiting", bannerText(CollectionState(hearth = HearthStatus.UNREACHABLE, waiting = 1)))
         assertEquals("hearth unreachable · 4 changes waiting", bannerText(CollectionState(hearth = HearthStatus.UNREACHABLE, waiting = 4)))
         assertEquals("hearth refused the token · see Settings", bannerText(CollectionState(hearth = HearthStatus.UNAUTHORIZED, waiting = 2)))
+        assertEquals("Set hearth's address in Settings", bannerText(CollectionState(hearth = HearthStatus.NO_ADDRESS, waiting = 2)))
+    }
+
+    @Test fun plurals() {
+        assertEquals("1 Card", counted(1, "Card"))
+        assertEquals("0 Cards", counted(0, "Card"))
+        assertEquals("2 Cards", counted(2, "Card"))
+        assertEquals("1 change waiting", waitingText(1))
+        assertEquals("3 changes waiting", waitingText(3))
     }
 }

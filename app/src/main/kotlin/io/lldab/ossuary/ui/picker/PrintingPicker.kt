@@ -70,7 +70,7 @@ fun PrintingPicker(
         load = try {
             Load.Ready(container.collection.printings(n, lang))
         } catch (e: HearthException) {
-            Load.Failed(if (e.code == null) "hearth unreachable: picking a Printing needs hearth" else (e.message ?: "hearth failed"))
+            Load.Failed(e.message ?: "hearth failed")
         }
     }
 

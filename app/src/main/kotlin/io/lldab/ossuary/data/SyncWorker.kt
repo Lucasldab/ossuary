@@ -23,8 +23,8 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         return when (collection.sync()) {
             HearthStatus.OK -> if (collection.state.first().waiting > 0) Result.retry() else Result.success()
             HearthStatus.UNREACHABLE -> Result.retry()
-            // a wrong token stays wrong until Settings changes it; Settings syncs then
-            HearthStatus.UNAUTHORIZED, HearthStatus.UNKNOWN -> Result.success()
+            // a wrong token or a missing address stays so until Settings changes it; Settings syncs then
+            HearthStatus.UNAUTHORIZED, HearthStatus.NO_ADDRESS, HearthStatus.UNKNOWN -> Result.success()
         }
     }
 

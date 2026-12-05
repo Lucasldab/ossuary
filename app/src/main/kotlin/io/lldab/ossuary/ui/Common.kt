@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import io.lldab.ossuary.data.CollectionState
 import io.lldab.ossuary.data.HearthStatus
+import io.lldab.ossuary.data.HttpHearth
 import io.lldab.ossuary.domain.Location
 import io.lldab.ossuary.ui.theme.Bone
 import io.lldab.ossuary.ui.theme.SurfaceVariant
@@ -50,23 +51,27 @@ fun CardImage(url: String?, modifier: Modifier = Modifier) {
     }
 }
 
+/** "1 Card", "3 Cards". */
+fun counted(n: Int, one: String, many: String = one + "s"): String = "$n ${if (n == 1) one else many}"
+
+fun waitingText(n: Int): String = counted(n, "change") + " waiting"
+
 fun bannerText(state: CollectionState): String? = when (state.hearth) {
-    HearthStatus.UNREACHABLE -> when (state.waiting) {
-        0 -> "hearth unreachable"
-        1 -> "hearth unreachable · 1 change waiting"
-        else -> "hearth unreachable · ${state.waiting} changes waiting"
-    }
+    HearthStatus.UNREACHABLE -> if (state.waiting == 0) "hearth unreachable" else "hearth unreachable · ${waitingText(state.waiting)}"
     HearthStatus.UNAUTHORIZED -> "hearth refused the token · see Settings"
+    HearthStatus.NO_ADDRESS -> HttpHearth.NO_ADDRESS
     HearthStatus.OK, HearthStatus.UNKNOWN -> null
 }
 
+/** The banner under the top bar; a tap opens Settings, where every banner is fixed. */
 @Composable
-fun HearthBanner(state: CollectionState) {
+fun HearthBanner(state: CollectionState, onOpenSettings: () -> Unit) {
     val text = bannerText(state) ?: return
     Text(
         text,
         style = MaterialTheme.typography.labelMedium,
-        modifier = Modifier.fillMaxWidth().background(VioletContainer).padding(horizontal = 12.dp, vertical = 6.dp),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenSettings).background(VioletContainer)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
     )
 }
 
@@ -99,7 +104,7 @@ fun NewLocationDialog(onDismiss: () -> Unit, onCreate: (String) -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("New Location") },
-        text = { OutlinedTextField(name, { name = it }, singleLine = true, placeholder = { Text("Deck box, binder…") }) },
+        text = { OutlinedTextField(name, { name = it }, singleLine = true, placeholder = { Text("Deck box, Trade binder…") }) },
         confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { onCreate(name) }) { Text("Create") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
