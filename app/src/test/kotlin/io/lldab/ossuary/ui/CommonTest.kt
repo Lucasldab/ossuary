@@ -40,7 +40,7 @@ class CommonTest {
         assertEquals(Violet to OnViolet, toggleColors(selected = true, enabled = true))
         assertEquals(Color.Transparent to OnBackground, toggleColors(selected = false, enabled = true))
         // a dimmer violet block, the text still the normal dark onPrimary
-        assertEquals(Violet.copy(alpha = 0.5f) to OnViolet, toggleColors(selected = true, enabled = false))
+        assertEquals(Violet.copy(alpha = 0.75f) to OnViolet, toggleColors(selected = true, enabled = false))
         assertEquals(Color.Transparent to OnSurfaceMuted.copy(alpha = 0.5f), toggleColors(selected = false, enabled = false))
     }
 }

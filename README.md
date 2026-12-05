@@ -46,6 +46,17 @@ Once a day the server pushes one notification for owned Cards whose Price moved 
 €1 over the week, and for bought Cards that are now worth twice what they cost. The thresholds are
 in `~/.config/cards/movers.toml` on the server.
 
+## Images
+
+Collection, Decks and Trades each have a `view: off ▾` chip: `off` is the plain list, `rows` adds a
+small card image to each row, `grid` shows three cards a row with `N× Name` and the price under each.
+Each kind of list remembers its own choice. In an open Trade's grid, a long press on a card removes it
+from that side (with Undo). Images come through the server and stay cached on the phone.
+
+A Card's detail shows how its Price moved: `30d ▁▂▃▅▇ +42%`. Tap it for 90 days and a year; with
+less kept history it reads `since 5 Dec`. Scan's `lot` toggle hides the `lot ›` line when you don't
+buy boosters; an open Lot always shows it.
+
 ## Trades
 
 The Trades tab keeps a Trade as two sides: Cards you give from the Collection and Cards

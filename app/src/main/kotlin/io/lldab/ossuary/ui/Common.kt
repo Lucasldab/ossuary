@@ -226,7 +226,7 @@ fun TextToggle(label: String, selected: Boolean, onClick: () -> Unit, modifier: 
 
 /** A [TextToggle]'s block and text colours; disabled while selected: a dimmer violet block, the text still onPrimary. */
 fun toggleColors(selected: Boolean, enabled: Boolean): Pair<Color, Color> = when {
-    selected -> (if (enabled) Violet else Violet.copy(alpha = 0.5f)) to OnViolet
+    selected -> (if (enabled) Violet else Violet.copy(alpha = 0.75f)) to OnViolet
     enabled -> Color.Transparent to OnBackground
     else -> Color.Transparent to OnSurfaceMuted.copy(alpha = 0.5f)
 }
