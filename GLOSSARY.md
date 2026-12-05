@@ -35,6 +35,16 @@ Every colour in a **Card name**'s mana cost and rules text; it decides which Com
 decks may play the card.
 _Avoid_: commander colours, deck colours
 
+**Deck**:
+A list of **Card names** and quantities to play together, read from Archidekt or pasted;
+what is wanted, not what is owned.
+_Avoid_: decklist (for the entity), build
+
+**Deck coverage**:
+How much of a **Deck** the **Collection** already has, where those **Cards** are, and what
+the rest would cost.
+_Avoid_: completion, progress
+
 ## Identifying
 
 **Scan**:
