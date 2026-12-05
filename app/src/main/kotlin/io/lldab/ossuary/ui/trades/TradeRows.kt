@@ -9,6 +9,7 @@ import io.lldab.ossuary.domain.Side
 import io.lldab.ossuary.domain.TradeDraft
 import io.lldab.ossuary.domain.label
 import io.lldab.ossuary.domain.totals
+import io.lldab.ossuary.ui.collection.alikeKey
 import io.lldab.ossuary.ui.counted
 
 data class TradeRow(val uuid: String, val label: String, val detail: String, val difference: String)
@@ -35,6 +36,30 @@ fun givable(state: CollectionState, query: String): List<Card> {
     return state.owned
         .filter { it.uuid !in taken && (q.isEmpty() || it.name?.lowercase()?.contains(q) == true) }
         .sortedWith(compareByDescending<Card> { it.priceEur ?: -1.0 }.thenBy { it.name ?: "￿" })
+}
+
+/** One line of the Give side: alike Cards in the order they were added, or one Card no longer in the Collection ([missing]). */
+data class GiveRow(val key: String, val cards: List<Card>, val missing: String? = null)
+
+fun giveRows(d: TradeDraft, state: CollectionState): List<GiveRow> {
+    val rows = linkedMapOf<String, MutableList<Card>>()
+    val missing = mutableListOf<String>()
+    for (u in d.give) {
+        val c = state.card(u)
+        if (c == null) missing += u else rows.getOrPut(alikeKey(c)) { mutableListOf() } += c
+    }
+    return rows.map { (k, cs) -> GiveRow(k, cs) } + missing.map { GiveRow("missing:$it", emptyList(), it) }
+}
+
+/**
+ * One more Card for [row]: owned, alike, on no Trade's Give side; null when there is none. A Card in a
+ * Location the line already takes from comes first, so a deck box is not emptied while the Trade binder has one.
+ */
+fun nextAlike(state: CollectionState, row: GiveRow): Card? {
+    if (row.missing != null) return null
+    val free = givable(state, "").filter { alikeKey(it) == row.key }
+    val here = row.cards.map { it.location }.toSet()
+    return free.firstOrNull { it.location in here } ?: free.firstOrNull()
 }
 
 /**

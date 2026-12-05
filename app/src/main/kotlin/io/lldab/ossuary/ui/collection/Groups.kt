@@ -11,6 +11,12 @@ data class Group(val key: String, val cards: List<Card>) {
     val total: Total get() = Money.total(cards)
 }
 
+/** Cards that look alike: same Printing (or name), Finish, condition and language. An Unidentified Card is alike only to itself. */
+fun alikeKey(c: Card): String {
+    val what = c.scryfallId ?: c.name?.let { "name:$it" } ?: "card:${c.uuid}"
+    return "$what|${c.finish}|${c.condition}|${c.lang}"
+}
+
 /** The Collection's rows: owned Cards only, filtered, grouped, most valuable first. Every Unidentified Card is its own row. */
 fun groups(cards: List<Card>, query: String, location: String?): List<Group> {
     val q = query.trim().lowercase()
@@ -18,10 +24,7 @@ fun groups(cards: List<Card>, query: String, location: String?): List<Group> {
         .filter { it.goneAt == null }
         .filter { location == null || it.location == location }
         .filter { q.isEmpty() || it.name?.lowercase()?.contains(q) == true }
-        .groupBy { c ->
-            val what = c.scryfallId ?: c.name?.let { "name:$it" } ?: "card:${c.uuid}"
-            "$what|${c.finish}|${c.condition}|${c.lang}"
-        }
+        .groupBy(::alikeKey)
         .map { (key, cs) -> Group(key, cs) }
         .sortedWith(compareByDescending<Group> { it.total.eur }.thenBy { it.first.name ?: "￿" })
 }

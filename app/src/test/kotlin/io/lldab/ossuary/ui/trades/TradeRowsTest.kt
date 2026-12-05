@@ -67,4 +67,36 @@ class TradeRowsTest {
         assertEquals("Dross Harvester · MH3 #250 · foil · LP", cardLine(cards[0].copy(finish = Finish.FOIL, condition = io.lldab.ossuary.domain.Condition.LP)))
         assertEquals("Unidentified Card · NM", cardLine(Card(uuid = "x", status = Status.UNIDENTIFIED, location = "loc-1", scannedAt = "2026-12-05T12:00:00")))
     }
+
+    private fun alike(uuid: String, name: String = "Opt", id: String = "s-opt", gone: Boolean = false) = Card(uuid = uuid,
+        status = Status.CONFIRMED, name = name, set = "xln", number = "65", scryfallId = id, location = "loc-1", priceEur = 0.2,
+        scannedAt = "2026-12-05T12:00:00", goneAt = if (gone) "2026-12-05T13:00:00" else null)
+
+    @Test fun giveLinesGroupAlikeCardsInGiveOrder() {
+        val cs = listOf(alike("o1"), alike("o2"), alike("b1", "Bolt", "s-bolt"), alike("o3"))
+        val d = TradeDraft(uuid = "t", createdAt = "2026-12-05T10:00:00").withGive("o1").withGive("b1").withGive("o2").withGive("gone-uuid")
+        val rows = giveRows(d, CollectionState(cards = cs, drafts = listOf(d)))
+        assertEquals(listOf(listOf("o1", "o2"), listOf("b1"), emptyList()), rows.map { r -> r.cards.map { it.uuid } })
+        assertEquals("gone-uuid", rows[2].missing)
+    }
+
+    @Test fun nextAlikeIsAFreeOwnedAlikeCard() {
+        val cs = listOf(alike("o1"), alike("o2"), alike("o3", gone = true), alike("o4"), alike("b1", "Bolt", "s-bolt"))
+        val d = TradeDraft(uuid = "t", createdAt = "2026-12-05T10:00:00").withGive("o1")
+        val other = TradeDraft(uuid = "u", createdAt = "2026-12-05T11:00:00").withGive("o2")
+        val state = CollectionState(cards = cs, drafts = listOf(d, other))
+        val row = giveRows(d, state).single()
+        assertEquals("o4", nextAlike(state, row)?.uuid)   // o2 is on another Trade, o3 is Gone
+        val full = CollectionState(cards = cs, drafts = listOf(d.withGive("o4"), other))
+        assertEquals(null, nextAlike(full, giveRows(d.withGive("o4"), full).single()))
+    }
+
+    @Test fun nextAlikePrefersTheLinesLocation() {
+        val cs = listOf(alike("o1"), alike("d1").copy(location = "deck"), alike("o2"))
+        val d = TradeDraft(uuid = "t", createdAt = "2026-12-05T10:00:00").withGive("o1")
+        val state = CollectionState(cards = cs, drafts = listOf(d))
+        assertEquals("o2", nextAlike(state, giveRows(d, state).single())?.uuid)   // d1 is worth as much but sits in the deck box
+        val onlyDeck = CollectionState(cards = cs.filter { it.uuid != "o2" }, drafts = listOf(d))
+        assertEquals("d1", nextAlike(onlyDeck, giveRows(d, onlyDeck).single())?.uuid)   // still offered, the sheet names its Location
+    }
 }
