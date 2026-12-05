@@ -1,0 +1,38 @@
+package io.lldab.ossuary.ui.collection
+
+import io.lldab.ossuary.domain.Card
+import io.lldab.ossuary.domain.Finish
+import io.lldab.ossuary.domain.Money
+import io.lldab.ossuary.domain.Total
+
+/** Cards that look alike in the Collection: same Printing, Finish, condition and language. */
+data class Group(val key: String, val cards: List<Card>) {
+    val first: Card get() = cards.first()
+    val total: Total get() = Money.total(cards)
+}
+
+/** The Collection's rows: owned Cards only, filtered, grouped, most valuable first. Every Unidentified Card is its own row. */
+fun groups(cards: List<Card>, query: String, location: String?): List<Group> {
+    val q = query.trim().lowercase()
+    return cards.asSequence()
+        .filter { it.goneAt == null }
+        .filter { location == null || it.location == location }
+        .filter { q.isEmpty() || it.name?.lowercase()?.contains(q) == true }
+        .groupBy { c ->
+            val what = c.scryfallId ?: c.name?.let { "name:$it" } ?: "card:${c.uuid}"
+            "$what|${c.finish}|${c.condition}|${c.lang}"
+        }
+        .map { (key, cs) -> Group(key, cs) }
+        .sortedWith(compareByDescending<Group> { it.total.eur }.thenBy { it.first.name ?: "￿" })
+}
+
+fun groupLabel(g: Group): String {
+    val c = g.first
+    return listOfNotNull(
+        "${g.cards.size}× ${c.name ?: "Unidentified card"}",
+        c.set?.let { "${it.uppercase()} #${c.number}" },
+        c.finish.takeIf { it != Finish.NONFOIL }?.label,
+        c.condition.name,
+        c.lang.uppercase().takeIf { c.lang != "en" },
+    ).joinToString(" · ")
+}

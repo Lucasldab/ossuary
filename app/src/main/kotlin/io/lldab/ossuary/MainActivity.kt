@@ -85,7 +85,7 @@ class MainActivity : ComponentActivity() {
                 ) { pad ->
                     NavHost(nav, startDestination = "scan", modifier = Modifier.padding(pad)) {
                         composable("scan") { io.lldab.ossuary.ui.scan.ScanScreen(container) }
-                        composable("collection") { Placeholder("Collection") }
+                        composable("collection") { io.lldab.ossuary.ui.collection.CollectionScreen(container) }
                         composable("review") { Placeholder("Review") }
                         composable("settings") { SettingsScreen(container) }
                     }
