@@ -13,7 +13,15 @@ data class PickerRow(
     val nonfoil: Price?,
     val foil: Price?,
     val etched: Price?,
-)
+    /** The Finishes this Printing exists in, hearth's order; empty when hearth did not say. */
+    val offered: List<Finish> = emptyList(),
+) {
+    fun price(f: Finish): Price? = when (f) {
+        Finish.NONFOIL -> nonfoil
+        Finish.FOIL -> foil
+        Finish.ETCHED -> etched
+    }
+}
 
 /**
  * The picker's rows: hearth's order, but the Suggested printing first, then the Card's
@@ -32,6 +40,7 @@ fun pickerRows(printings: List<Printing>, filter: String, suggestedId: String?, 
                 nonfoil = Money.priceOf(it, Finish.NONFOIL, rates),
                 foil = Money.priceOf(it, Finish.FOIL, rates),
                 etched = Money.priceOf(it, Finish.ETCHED, rates),
+                offered = it.finishes.mapNotNull { f -> Finish.entries.find { e -> e.name.lowercase() == f } },
             )
         }
 }

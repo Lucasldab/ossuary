@@ -18,5 +18,10 @@ class CornerTest {
     @Test fun numberAboveRarityStillReads() = assertEquals(Corner(null, "60", null), Corners.parse("MAHVEL\n0060\nR"))
     @Test fun numberOverTotalWithoutSet() = assertEquals(Corner(null, "250", null), Corners.parse("250/281 R\nMH8 EM"))
     @Test fun copyrightYearIsNotANumber() = assertNull(Corners.parse("TM & © 2025 Wizards of the Coast"))
+    // Seen on the phone: "read SPM #2025" when the number line was missed.
+    @Test fun copyrightYearAfterTheSetLineIsNotANumber() =
+        assertNull(Corners.parse("SPM • EN RAOUL VITALE\nTM & © 2025 Wizards of the Coast"))
+    @Test fun paddedNumberAfterTheSetLineStillReads() =
+        assertEquals(Corner("spm", "60", "en"), Corners.parse("SPM • EN RAOUL VITALE\nR 0060 MARVEL\n2025 Wizards"))
     @Test fun powerToughnessIsNotANumber() = assertNull(Corners.parse("4/4\nSPNENA"))
 }

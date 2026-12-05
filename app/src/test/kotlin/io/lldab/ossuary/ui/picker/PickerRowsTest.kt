@@ -1,5 +1,6 @@
 package io.lldab.ossuary.ui.picker
 
+import io.lldab.ossuary.domain.Finish
 import io.lldab.ossuary.domain.Price
 import io.lldab.ossuary.domain.Prices
 import io.lldab.ossuary.domain.Printing
@@ -34,5 +35,13 @@ class PickerRowsTest {
         assertEquals(Price(1.0, false), row.nonfoil)
         assertEquals(Price(2.0, false), row.foil)
         assertEquals(Price(2.78, true), row.etched)
+    }
+
+    // SLC #114 (Lightning Bolt) is foil-only: the picker said "non-foil no price" on the phone.
+    @Test fun rowsOfferOnlyThePrintingsFinishes() {
+        val foilOnly = clb.copy(finishes = listOf("foil"))
+        assertEquals(listOf(Finish.FOIL), pickerRows(listOf(foilOnly), "", null, "en", rates).single().offered)
+        assertEquals(listOf(Finish.NONFOIL, Finish.FOIL), pickerRows(listOf(clb.copy(finishes = listOf("nonfoil", "foil"))), "", null, "en", rates).single().offered)
+        assertEquals(emptyList<Finish>(), pickerRows(listOf(clb.copy(finishes = emptyList())), "", null, "en", rates).single().offered)
     }
 }

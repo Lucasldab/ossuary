@@ -119,9 +119,13 @@ private fun PrintingRow(container: AppContainer, row: PickerRow, rates: Rates?, 
             )
             Text(listOfNotNull("#${p.number}", row.year, p.lang.uppercase().takeIf { p.lang != "en" }).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall, color = OnSurfaceMuted)
-            Amount(priceLine("non-foil", row.nonfoil, rates), style = MaterialTheme.typography.bodySmall)
-            row.foil?.let { Amount(priceLine("foil", it, rates), style = MaterialTheme.typography.bodySmall) }
-            if (row.foil == null) row.etched?.let { Amount(priceLine("etched", it, rates), style = MaterialTheme.typography.bodySmall) }
+            if (row.offered.isNotEmpty()) {
+                for (f in row.offered) Amount(priceLine(f.label, row.price(f), rates), style = MaterialTheme.typography.bodySmall)
+            } else {
+                Amount(priceLine("non-foil", row.nonfoil, rates), style = MaterialTheme.typography.bodySmall)
+                row.foil?.let { Amount(priceLine("foil", it, rates), style = MaterialTheme.typography.bodySmall) }
+                if (row.foil == null) row.etched?.let { Amount(priceLine("etched", it, rates), style = MaterialTheme.typography.bodySmall) }
+            }
         }
     }
 }

@@ -29,9 +29,11 @@ object Corners {
         val m = SET_LANG.find(text) ?: return LONE_NUMBER.find(text)?.let { n ->
             Corner(null, n.groupValues[1].ifEmpty { n.groupValues[2] }, null)
         }
-        val n = NUMBER.find(text.substring(0, m.range.first))
-            ?: NUMBER.find(text.substring(m.range.last + 1))
+        // Before the set line any number is the collector number; after it, only its printed
+        // forms count: the copyright line ("© 2025 Wizards") sits right of the set line.
+        val number = NUMBER.find(text.substring(0, m.range.first))?.groupValues?.get(1)
+            ?: LONE_NUMBER.find(text.substring(m.range.last + 1))?.let { it.groupValues[1].ifEmpty { it.groupValues[2] } }
             ?: return null
-        return Corner(m.groupValues[1].lowercase(), n.groupValues[1], LANGS.getValue(m.groupValues[2].uppercase()))
+        return Corner(m.groupValues[1].lowercase(), number, LANGS.getValue(m.groupValues[2].uppercase()))
     }
 }
