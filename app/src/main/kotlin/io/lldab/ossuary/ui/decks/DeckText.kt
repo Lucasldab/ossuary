@@ -16,7 +16,11 @@ private fun times(n: Int): String = if (n > 1) "$n× " else ""
 
 /** "92/100 · missing ≈€14.20 · 160 kr": Missing at the cheapest Prices is always an estimate. */
 fun coverageText(c: Coverage, rates: Rates?): String =
-    "${c.have}/${c.want}" + if (c.missing.isEmpty()) "" else " · missing ≈${Money.both(c.missingEur, rates)}"
+    coverageParts(c, rates).let { (label, amount) -> if (amount.isEmpty()) label else "$label $amount" }
+
+/** [coverageText] split in the label ("92/100 · missing") and the amount ("≈€14.20 · 160 kr", empty when nothing is missing). */
+fun coverageParts(c: Coverage, rates: Rates?): Pair<String, String> =
+    if (c.missing.isEmpty()) "${c.have}/${c.want}" to "" else "${c.have}/${c.want} · missing" to "≈${Money.both(c.missingEur, rates)}"
 
 /** One Decks list row as a two-line card row: name; coverage; the missing amounts on the right. */
 data class DeckRowText(val title: String, val meta: String, val eur: String, val sek: String?)
@@ -41,8 +45,11 @@ fun sourceText(d: Deck): String {
 
 fun errorText(d: Deck): String? = d.readError?.let { e -> "Last read failed: $e" + (d.readAt?.let { " · list from ${Money.day(it)}" } ?: "") }
 
-fun missingHeader(c: Coverage, rates: Rates?): String =
-    listOf("Missing", counted(c.missing.sumOf { it.short }, "Card"), "≈" + Money.both(c.missingEur, rates)).joinToString(" · ")
+fun missingHeader(c: Coverage, rates: Rates?): String = missingHeaderParts(c, rates).let { (label, amount) -> "$label · $amount" }
+
+/** [missingHeader] split in the label ("Missing · 10 Cards") and the amount ("≈€14.20 · 160 kr"). */
+fun missingHeaderParts(c: Coverage, rates: Rates?): Pair<String, String> =
+    "Missing · " + counted(c.missing.sumOf { it.short }, "Card") to "≈" + Money.both(c.missingEur, rates)
 
 /** The second line under [missingHeader], or null when every missing name has a Price. */
 fun missingUnpricedText(c: Coverage): String? = c.missingUnpriced.takeIf { it > 0 }?.let { "$it without a Price" }

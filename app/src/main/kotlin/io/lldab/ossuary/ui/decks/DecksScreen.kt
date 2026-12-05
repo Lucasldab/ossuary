@@ -104,8 +104,8 @@ fun DecksScreen(container: AppContainer, onOpen: (String) -> Unit, onBack: () ->
     }
 }
 
-/** `Location: name ▾`, or `Location: none ▾`; the first item clears it. */
+/** `loc: name ▾`, or `loc: none ▾`; the first item clears it. */
 @Composable
 internal fun DeckLocationMenu(locations: List<Location>, selected: String?, onSelect: (String?) -> Unit) {
-    LocationMenu(locations, selected, onSelect, allowAll = false, onNew = null, prefix = "Location", noneLabel = "none")
+    LocationMenu(locations, selected, onSelect, allowAll = false, onNew = null, noneLabel = "none")
 }

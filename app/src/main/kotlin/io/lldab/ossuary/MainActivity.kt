@@ -107,7 +107,7 @@ class MainActivity : ComponentActivity() {
                             composable("deck/{uuid}") { entry ->
                                 io.lldab.ossuary.ui.decks.DeckScreen(
                                     container, entry.arguments?.getString("uuid").orEmpty(),
-                                    onFind = { q -> nav.navigate("collection?q=" + Uri.encode(q)) { popUpTo("scan") } },
+                                    onFind = { q -> nav.navigate("collection?q=" + Uri.encode(q)) },
                                     onBack = { nav.popBackStack() },
                                 )
                             }

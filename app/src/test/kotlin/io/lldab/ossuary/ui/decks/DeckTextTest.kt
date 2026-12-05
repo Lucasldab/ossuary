@@ -56,6 +56,13 @@ class DeckTextTest {
             sharedMeta(SharedRow("Sol Ring", 1, 1, 3, listOf("Zevlor", "Mind Powers"), places.take(1))))
     }
 
+    @Test fun theAmountPartsKeepTheirOwnSlot() {
+        val c = cov(0, 10, listOf(MissingRow("Opt", 8, 0, 1.775), MissingRow("Sol Ring", 2, 0, 0.0)))
+        assertEquals("Missing · 10 Cards" to "≈€14.20 · 160 kr", missingHeaderParts(c, rates))
+        assertEquals("0/10 · missing" to "≈€14.20 · 160 kr", coverageParts(c, rates))
+        assertEquals("10/10" to "", coverageParts(cov(10, 10), rates))
+    }
+
     @Test fun missingHeaderSaysWhatHasNoPrice() {
         assertEquals("Missing · 10 Cards · ≈€14.20 · 160 kr", missingHeader(cov(0, 10, listOf(MissingRow("Opt", 8, 0, 1.775), MissingRow("Sol Ring", 2, 0, 0.0))), rates))
         val unpriced = cov(0, 1, listOf(MissingRow("Opt", 1, 0, null)))

@@ -69,8 +69,8 @@ fun DeckScreen(container: AppContainer, uuid: String, onFind: (String) -> Unit, 
                 OneLine(deck.name, style = MaterialTheme.typography.titleLarge)
                 OneLine(sourceText(deck), style = small, color = OnSurfaceMuted)
                 errorText(deck)?.let { Text(it, style = small, color = MaterialTheme.colorScheme.error) }
-                Amount(coverageText(c, rates), style = MaterialTheme.typography.titleMedium, softWrap = false, maxLines = 1)
-                deck.location?.let { OneLine("Location: ${state.locationName(it) ?: "another Location"}", style = small, color = OnSurfaceMuted) }
+                coverageParts(c, rates).let { (label, amount) -> LabelAmount(label, amount, MaterialTheme.typography.titleMedium) }
+                deck.location?.let { OneLine("loc: ${state.locationName(it) ?: "another Location"}", style = small, color = OnSurfaceMuted) }
                 basicsText(c)?.let { OneLine(it, style = small, color = OnSurfaceMuted) }
             }
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -85,7 +85,7 @@ fun DeckScreen(container: AppContainer, uuid: String, onFind: (String) -> Unit, 
         if (c.missing.isNotEmpty()) {
             item {
                 Column(Modifier.padding(top = 12.dp, start = 6.dp)) {
-                    OneLine(missingHeader(c, rates), style = MaterialTheme.typography.titleSmall)
+                    missingHeaderParts(c, rates).let { (label, amount) -> LabelAmount(label, amount, MaterialTheme.typography.titleSmall) }
                     missingUnpricedText(c)?.let { OneLine(it, style = small, color = OnSurfaceMuted) }
                     rates?.let { OneLine(Money.rateNote(it), style = small, color = OnSurfaceMuted) }
                 }
@@ -138,5 +138,14 @@ fun DeckScreen(container: AppContainer, uuid: String, onFind: (String) -> Unit, 
             },
             dismissButton = { TermButton("Cancel", { settings = false }) },
         )
+    }
+}
+
+/** A label that gives way (ellipsis) and an amount that never does: its own unweighted slot. */
+@Composable
+private fun LabelAmount(label: String, amount: String, style: androidx.compose.ui.text.TextStyle) {
+    Row(verticalAlignment = Alignment.Bottom) {
+        OneLine(label, Modifier.weight(1f, fill = false), style)
+        if (amount.isNotEmpty()) Amount(amount, Modifier.padding(start = 6.dp), style, softWrap = false, maxLines = 1)
     }
 }
