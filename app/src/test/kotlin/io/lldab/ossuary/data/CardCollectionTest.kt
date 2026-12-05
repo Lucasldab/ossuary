@@ -186,4 +186,34 @@ class CardCollectionTest {
         assertEquals(deck, s.defaultLocation)
         assertEquals("Deck box", s.locationName(deck))
     }
+
+    @Test fun anInternalErrorIsResentNotRefused() = runTest {
+        hearth.transient = { "RuntimeError" }
+        collection.add(draft(printing = null), 1)
+        collection.sync()
+        assertEquals(1, state().waiting)
+        assertTrue(state().refusals.isEmpty())
+        assertEquals(0, hearth.cards.size)
+        hearth.transient = { null }
+        collection.sync()
+        assertEquals(0, state().waiting)
+        assertEquals(1, hearth.cards.size)
+    }
+
+    @Test fun setFinishDoesNotWaitOnASlowHearth() = runTest {
+        hearth.printings += mh3
+        val (uuid) = collection.add(draft(), 1)
+        collection.sync()
+        hearth.printingDelayMs = 10_000
+        collection.setFinish(uuid, Finish.FOIL)
+        assertEquals(1, state().waiting)
+    }
+
+    @Test fun aFailingNameListStillMeansHearthAnswered() = runTest {
+        collection.add(draft(printing = null), 1)
+        hearth.catalogFails = true
+        assertEquals(HearthStatus.OK, collection.sync())
+        assertEquals(1, state().cards.size)
+        assertEquals(0, state().waiting)
+    }
 }

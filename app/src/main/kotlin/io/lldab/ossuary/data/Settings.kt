@@ -38,5 +38,8 @@ class SettingsStore(context: Context) {
 
     suspend fun current(): AppSettings = settings.first()
     suspend fun setServer(url: String) = store.edit { it[Keys.server] = url }
-    suspend fun setToken(token: String) = store.edit { it[Keys.token] = token.trim() }
+    suspend fun setToken(token: String) = store.edit { it[Keys.token] = cleanToken(token) }
 }
+
+/** Only printable ASCII without spaces can go in an HTTP header. */
+fun cleanToken(s: String): String = s.filter { it.code in 33..126 }

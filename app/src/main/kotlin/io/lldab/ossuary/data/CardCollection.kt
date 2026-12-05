@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.io.IOException
 import java.time.LocalDateTime
@@ -134,7 +135,7 @@ class CardCollection(
     /** The new Finish's Price needs the Printing: asked of hearth, or none until the next snapshot. */
     suspend fun setFinish(card: String, finish: Finish) {
         val c = current().card(card)
-        val hint = if (c?.set != null && c.number != null) quietly { hearth.printing(c.set, c.number) } else null
+        val hint = if (c?.set != null && c.number != null) withTimeoutOrNull(HINT_WAIT_MS) { quietly { hearth.printing(c.set, c.number) } } else null
         enqueue(listOf(Command.SetFinish(newId(), card, finish)), hint, "${nameOf(card)}: ${finish.label}")
     }
 
@@ -181,7 +182,11 @@ class CardCollection(
         val result = try {
             flush()
             pull()
-            refreshCatalog()
+            try {
+                refreshCatalog()
+            } catch (e: IOException) {
+                // the name list is a convenience: keep the old one, hearth did answer
+            }
             HearthStatus.OK
         } catch (e: HearthException) {
             if (e.unauthorized) HearthStatus.UNAUTHORIZED else HearthStatus.UNREACHABLE
@@ -204,7 +209,8 @@ class CardCollection(
                 val a = answers[row.id]
                 when (a?.status) {
                     "applied", "duplicate" -> accepted += row.id
-                    "refused" -> refused += RefusalRow(row.id, row.command().cardUuid, row.summary, a.reason ?: "refused", clock())
+                    "refused" -> if (a.reason?.startsWith("internal error") == true) stop = true   // hearth recorded nothing: resendable
+                    else refused += RefusalRow(row.id, row.command().cardUuid, row.summary, a.reason ?: "refused", clock())
                     else -> stop = true      // "retry" or no answer: keep it and everything after it
                 }
                 if (stop) break
@@ -268,6 +274,7 @@ class CardCollection(
 
     companion object {
         const val BATCH = 50
+        const val HINT_WAIT_MS = 2_000L
         const val DEFAULT_LOCATION = "default_location"
         const val CATALOG_VERSION = "catalog_version"
     }

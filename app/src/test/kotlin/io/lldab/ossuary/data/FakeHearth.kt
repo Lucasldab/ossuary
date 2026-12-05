@@ -23,6 +23,11 @@ class FakeHearth : Hearth {
     var refuse: (Command) -> String? = { null }
     /** A whole batch containing such a command is answered 400. */
     var badRequest: (Command) -> Boolean = { false }
+    /** A reason to answer "internal error" once for a command (nothing recorded), or null. */
+    var transient: (Command) -> String? = { null }
+    private val transientDone = mutableSetOf<String>()
+    var catalogFails = false
+    var printingDelayMs = 0L
     var names = listOf("Dross Harvester", "Opt")
     val printings = mutableListOf<Printing>()
     val batches = mutableListOf<List<Command>>()
@@ -51,6 +56,7 @@ class FakeHearth : Hearth {
         val out = commands.map { c ->
             if (c.id == retryFrom) retrying = true
             when {
+                transient(c) != null && transientDone.add(c.id) -> CommandResult(c.id, "refused", "internal error: " + transient(c))
                 retrying -> CommandResult(c.id, "retry", "scryfall unavailable")
                 c.id in outcomes -> outcomes.getValue(c.id).let { if (it.status == "applied") CommandResult(c.id, "duplicate") else it }
                 else -> (refuse(c)?.let { CommandResult(c.id, "refused", it) } ?: apply(c).let { CommandResult(c.id, "applied") })
@@ -93,6 +99,7 @@ class FakeHearth : Hearth {
     override suspend fun catalog(have: String?): CatalogAnswer {
         gate()
         catalogAsks += have
+        if (catalogFails) throw HearthException(503, "scryfall unavailable")
         val version = "v" + names.hashCode()
         return if (have == version) CatalogAnswer(version) else CatalogAnswer(version, names)
     }
@@ -104,6 +111,7 @@ class FakeHearth : Hearth {
 
     override suspend fun printing(set: String, number: String): Printing? {
         gate()
+        if (printingDelayMs > 0) kotlinx.coroutines.delay(printingDelayMs)
         return printings.find { it.set == set && it.number == number }
     }
 }
