@@ -14,7 +14,9 @@ time and a release check fails if it comes back (`scripts/check-no-sender`).
 
 The Trades tab keeps a Trade as two sides: Cards you give from the Collection and Cards
 you get (scanned straight onto the Get side), with cash in SEK on either side and the
-difference shown as it changes. An open Trade lives only on the phone. Complete sends it
+difference shown as it changes. Until it completes, tapping a line changes its quantity
+or Printing (and, on the Get side, its Finish and condition). An open Trade lives only on
+the phone. Complete sends it
 to the server as one change: the Give side becomes Gone, the Get side joins the
 Collection, and each side's value is frozen at that day's prices. If the server refuses
 it (a Card already gone, say), the Trade reopens with the reason. Undo is possible on the
