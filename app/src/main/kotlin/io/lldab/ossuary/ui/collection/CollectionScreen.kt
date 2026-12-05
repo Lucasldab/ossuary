@@ -1,14 +1,20 @@
 package io.lldab.ossuary.ui.collection
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -23,10 +29,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.lldab.ossuary.data.AppContainer
+import io.lldab.ossuary.domain.IdMode
 import io.lldab.ossuary.domain.Money
+import io.lldab.ossuary.domain.parseSearch
+import io.lldab.ossuary.domain.readId
+import io.lldab.ossuary.domain.toggleId
+import io.lldab.ossuary.domain.writeId
 import io.lldab.ossuary.ui.Amount
 import io.lldab.ossuary.ui.LocationMenu
 import io.lldab.ossuary.ui.counted
@@ -42,10 +54,13 @@ fun CollectionScreen(container: AppContainer) {
     var query by rememberSaveable { mutableStateOf("") }
     var location by rememberSaveable { mutableStateOf<String?>(null) }
     // A Card, not a group key: changing a Card's Finish or condition changes its group, and the detail stays on it.
+    var sort by rememberSaveable { mutableStateOf(Sort.PRICE_HIGH) }
+    var idMode by rememberSaveable { mutableStateOf(IdMode.FITS) }
     var openUuid by rememberSaveable { mutableStateOf<String?>(null) }
     var newLocation by remember { mutableStateOf(false) }
 
-    val rows = groups(state.cards, query, location)
+    val search = parseSearch(query)
+    val rows = groups(state.cards, query, location, sort)
     val open = openUuid?.let { groupContaining(state.cards, query, location, it) }
     // The Card is gone (Marked Gone, discarded, unknown): no stale uuid stays saved.
     LaunchedEffect(openUuid, open == null) { if (openUuid != null && open == null) openUuid = null }
@@ -55,7 +70,7 @@ fun CollectionScreen(container: AppContainer) {
             TextButton(onClick = { openUuid = null }) { Text("← ${groupLabel(open)}") }
             LazyColumn {
                 items(open.cards, key = { it.uuid }) { c ->
-                    CardDetail(container, c)
+                    CardDetail(container, c, onFits = { q -> query = q; location = null; openUuid = null })
                     HorizontalDivider()
                 }
             }
@@ -69,13 +84,30 @@ fun CollectionScreen(container: AppContainer) {
         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Column {
                 Amount(Money.totalText(total, state.rates), style = MaterialTheme.typography.titleLarge)
-                Text(listOfNotNull(counted(shown.size, "Card"), state.rates?.let { Money.rateNote(it) }).joinToString(" · "),
+                Text(listOfNotNull(counted(shown.size, "Card"), waitingForColours(state.cards, location).takeIf { search.usesTraits && it > 0 }?.let { counted(it, "Card") + " waiting for colours" },
+                    state.rates?.let { Money.rateNote(it) }).joinToString(" · "),
                     style = MaterialTheme.typography.labelSmall, color = OnSurfaceMuted)
             }
-            LocationMenu(state.locations, location, onSelect = { location = it }, allowAll = true, onNew = { newLocation = true })
+            Column(horizontalAlignment = Alignment.End) {
+                LocationMenu(state.locations, location, onSelect = { location = it }, allowAll = true, onNew = { newLocation = true })
+                SortMenu(sort) { sort = it }
+            }
         }
-        OutlinedTextField(query, { query = it }, singleLine = true, modifier = Modifier.fillMaxWidth(), placeholder = { Text("Search by name") })
-        if (rows.isEmpty()) Text("No Cards here yet.", Modifier.padding(12.dp), color = OnSurfaceMuted)
+        OutlinedTextField(query, { query = it }, singleLine = true, modifier = Modifier.fillMaxWidth(), placeholder = { Text("Search: name, t:creature, id<=ub, s:spm") })
+        unknownText(search)?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = OnSurfaceMuted) }
+        val choice = readId(query)
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            for (letter in "WUBRGC") FilterChip(
+                selected = choice?.letters?.contains(letter) == true,
+                onClick = { query = writeId(query, toggleId(choice, letter, idMode)) },
+                label = { Text(letter.toString()) },
+            )
+            TextButton(onClick = {
+                if (choice != null) query = writeId(query, choice.copy(mode = choice.mode.next())) else idMode = idMode.next()
+            }) { Text((choice?.mode ?: idMode).label) }
+        }
+        if (rows.isEmpty()) Text(if (query.isBlank()) "No Cards here yet." else "No Cards match.", Modifier.padding(12.dp), color = OnSurfaceMuted)
         LazyColumn {
             items(rows, key = { it.key }) { g ->
                 Row(Modifier.tappable { openUuid = g.first.uuid }, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -92,5 +124,16 @@ fun CollectionScreen(container: AppContainer) {
             newLocation = false
             scope.launch { location = container.collection.addLocation(name) }
         })
+    }
+}
+
+@Composable
+private fun SortMenu(sort: Sort, onSelect: (Sort) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        TextButton(onClick = { open = true }) { Text("${sort.label} ▾") }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            for (s in Sort.entries) DropdownMenuItem(text = { Text(s.label) }, onClick = { open = false; onSelect(s) })
+        }
     }
 }

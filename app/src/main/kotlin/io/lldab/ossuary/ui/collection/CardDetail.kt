@@ -41,7 +41,7 @@ private enum class Ask { GONE, DISCARD }
 
 /** One Card and everything that can be done to it. */
 @Composable
-fun CardDetail(container: AppContainer, card: Card) {
+fun CardDetail(container: AppContainer, card: Card, onFits: ((String) -> Unit)? = null) {
     val state by container.state.collectAsState()
     val scope = rememberCoroutineScope()
     var picking by remember { mutableStateOf(false) }
@@ -65,6 +65,8 @@ fun CardDetail(container: AppContainer, card: Card) {
         }
         // Gone Cards never open here: the Collection lists owned Cards only (v0.1 has no history screen).
         OutlinedButton(onClick = { picking = true }) { Text(if (c.name == null) "Name it" else "Change printing") }
+        val fits = fitsQuery(c)
+        if (fits != null && onFits != null) OutlinedButton(onClick = { onFits(fits) }) { Text("Fits this commander") }
         ChoiceRow(Finish.entries.toList(), c.finish, { it.label }) { f -> scope.launch { container.collection.setFinish(c.uuid, f) } }
         ChoiceRow(Condition.entries.toList(), c.condition, { it.name }) { k -> scope.launch { container.collection.setCondition(c.uuid, k) } }
         Row {
