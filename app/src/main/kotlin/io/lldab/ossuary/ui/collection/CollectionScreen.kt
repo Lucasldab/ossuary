@@ -82,7 +82,7 @@ fun CollectionScreen(container: AppContainer, initialQuery: String? = null, onOp
     // A Sold view with nothing left (the last sale price removed by a discard) falls back to every Location.
     // leave Sold when its last sale price is gone (a discard), not when a search matches nothing
     val anySold = state.cards.any { it.goneAt != null && it.soldEur != null }
-    LaunchedEffect(sold, anySold) { if (sold && !anySold) location = null }
+    LaunchedEffect(sold, anySold, state.loaded) { if (state.loaded && sold && !anySold) location = null }
     if (open != null) {
         BackHandler { openUuid = null }
         Column(Modifier.fillMaxSize()) {
