@@ -268,7 +268,7 @@ class Notifier(
             var undo = false
             try {
                 host.currentSnackbarData?.dismiss()
-                undo = host.showSnackbar(message, actionLabel = "Undo", duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed
+                undo = host.showSnackbar(message, actionLabel = "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed
             } finally {
                 durable.launch {
                     try {
