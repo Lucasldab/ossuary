@@ -73,6 +73,8 @@ import io.lldab.ossuary.domain.Location
 import io.lldab.ossuary.ui.theme.Bone
 import io.lldab.ossuary.ui.theme.OnSurfaceMuted
 import io.lldab.ossuary.ui.theme.SurfaceVariant
+import io.lldab.ossuary.ui.theme.OnViolet
+import io.lldab.ossuary.ui.theme.Violet
 import io.lldab.ossuary.ui.theme.VioletContainer
 
 /** A Price or total: always bone white. */
@@ -211,15 +213,22 @@ fun TermButton(label: String, onClick: () -> Unit, enabled: Boolean = true, prim
  */
 @Composable
 fun TextToggle(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, minHeight: Dp = 40.dp, enabled: Boolean = true) {
+    val (block, text) = toggleColors(selected, enabled)
     Box(
         modifier.heightIn(min = minHeight)
-            .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
+            .background(block)
             .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick).padding(horizontal = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false,
-            color = if (!enabled) OnSurfaceMuted.copy(alpha = 0.5f) else if (selected) MaterialTheme.colorScheme.onPrimary else OnBackground)
+        Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false, color = text)
     }
+}
+
+/** A [TextToggle]'s block and text colours; disabled while selected: a dimmer violet block, the text still onPrimary. */
+fun toggleColors(selected: Boolean, enabled: Boolean): Pair<Color, Color> = when {
+    selected -> (if (enabled) Violet else Violet.copy(alpha = 0.5f)) to OnViolet
+    enabled -> Color.Transparent to OnBackground
+    else -> Color.Transparent to OnSurfaceMuted.copy(alpha = 0.5f)
 }
 
 /** A hairline between rows. */
