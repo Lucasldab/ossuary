@@ -1,0 +1,75 @@
+package io.lldab.ossuary.ui.settings
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import io.lldab.ossuary.data.AppContainer
+import io.lldab.ossuary.data.HearthStatus
+import io.lldab.ossuary.data.Urls
+import io.lldab.ossuary.ui.theme.ErrorRed
+import kotlinx.coroutines.launch
+
+@Composable
+fun SettingsScreen(container: AppContainer) {
+    val settings by container.settings.collectAsState()
+    val state by container.state.collectAsState()
+    val scope = rememberCoroutineScope()
+    var server by remember(settings.serverUrl) { mutableStateOf(settings.serverUrl) }
+    var token by remember { mutableStateOf("") }
+    var problem by remember { mutableStateOf<String?>(null) }
+
+    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("hearth", style = MaterialTheme.typography.titleLarge)
+        OutlinedTextField(server, { server = it }, label = { Text("Address") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(
+            token, { token = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            label = { Text(if (settings.configured) "Token (set; type to replace)" else "Token") },
+            visualTransformation = PasswordVisualTransformation(),
+        )
+        problem?.let { Text(it, color = ErrorRed) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = {
+                val url = Urls.normaliseServer(server)
+                if (url == null) {
+                    problem = "Not an http(s) address"
+                } else {
+                    problem = null
+                    scope.launch {
+                        container.settingsStore.setServer(url)
+                        if (token.isNotBlank()) container.settingsStore.setToken(token)
+                        token = ""
+                        container.collection.sync()
+                    }
+                }
+            }) { Text("Save") }
+            OutlinedButton(onClick = { scope.launch { container.collection.sync() } }) { Text("Sync now") }
+        }
+        Text(
+            when (state.hearth) {
+                HearthStatus.OK -> "Connected"
+                HearthStatus.UNREACHABLE -> "hearth unreachable"
+                HearthStatus.UNAUTHORIZED -> "The token is wrong: hearth refused it"
+                HearthStatus.UNKNOWN -> "Not synced yet"
+            },
+            color = if (state.hearth == HearthStatus.UNAUTHORIZED) ErrorRed else MaterialTheme.colorScheme.onBackground,
+        )
+        Text("${state.waiting} changes waiting · ${state.owned.size} Cards", style = MaterialTheme.typography.bodySmall)
+    }
+}

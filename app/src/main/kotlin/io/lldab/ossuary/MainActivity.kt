@@ -4,43 +4,90 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import io.lldab.ossuary.data.AppContainer
+import io.lldab.ossuary.data.CollectionState
+import io.lldab.ossuary.domain.Status
+import io.lldab.ossuary.ui.HearthBanner
+import io.lldab.ossuary.ui.settings.SettingsScreen
 import io.lldab.ossuary.ui.theme.OssuaryTheme
+import kotlinx.coroutines.launch
+
+@Composable
+fun rememberContainer(): AppContainer = (LocalContext.current.applicationContext as OssuaryApp).container
 
 class MainActivity : ComponentActivity() {
+    override fun onStart() {
+        super.onStart()
+        val container = (application as OssuaryApp).container
+        lifecycleScope.launch { container.collection.sync() }
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
             OssuaryTheme {
+                val container = rememberContainer()
+                val state by container.state.collectAsState()
                 val nav = rememberNavController()
                 val current by nav.currentBackStackEntryAsState()
-                Scaffold(bottomBar = {
-                    NavigationBar {
-                        for ((route, label) in TABS) {
-                            NavigationBarItem(
-                                selected = current?.destination?.route == route,
-                                onClick = { nav.navigate(route) { launchSingleTop = true; popUpTo("scan") } },
-                                icon = {},
-                                label = { Text(label) },
+                val route = current?.destination?.route
+                Scaffold(
+                    topBar = {
+                        Column {
+                            TopAppBar(
+                                title = { Text("Ossuary") },
+                                actions = {
+                                    IconButton(onClick = { nav.navigate("settings") { launchSingleTop = true } }) {
+                                        Icon(Icons.Filled.Settings, contentDescription = "Settings")
+                                    }
+                                },
                             )
+                            HearthBanner(state)
                         }
-                    }
-                }) { pad ->
+                    },
+                    bottomBar = {
+                        NavigationBar {
+                            for ((r, label) in TABS) {
+                                val shown = if (r == "review" && reviewCount(state) > 0) "$label ${reviewCount(state)}" else label
+                                NavigationBarItem(
+                                    selected = route == r,
+                                    onClick = { nav.navigate(r) { launchSingleTop = true; popUpTo("scan") } },
+                                    icon = {},
+                                    label = { Text(shown) },
+                                )
+                            }
+                        }
+                    },
+                ) { pad ->
                     NavHost(nav, startDestination = "scan", modifier = Modifier.padding(pad)) {
-                        for ((route, label) in TABS + ("settings" to "Settings")) {
-                            composable(route) { Box(Modifier.fillMaxSize()) { Text(label) } }
-                        }
+                        composable("scan") { Placeholder("Scan") }
+                        composable("collection") { Placeholder("Collection") }
+                        composable("review") { Placeholder("Review") }
+                        composable("settings") { SettingsScreen(container) }
                     }
                 }
             }
@@ -49,5 +96,11 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         val TABS = listOf("scan" to "Scan", "collection" to "Collection", "review" to "Review")
+
+        fun reviewCount(state: CollectionState): Int =
+            state.refusals.size + state.owned.count { it.status != Status.CONFIRMED }
     }
 }
+
+@Composable
+private fun Placeholder(text: String) = Box(Modifier.fillMaxSize()) { Text(text) }
