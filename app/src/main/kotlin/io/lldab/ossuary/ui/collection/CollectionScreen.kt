@@ -80,7 +80,9 @@ fun CollectionScreen(container: AppContainer, initialQuery: String? = null, onOp
     // The Card is gone (Marked Gone, discarded, unknown): no stale uuid stays saved.
     LaunchedEffect(openUuid, open == null) { if (openUuid != null && open == null) openUuid = null }
     // A Sold view with nothing left (the last sale price removed by a discard) falls back to every Location.
-    LaunchedEffect(sold, rows.isEmpty()) { if (sold && rows.isEmpty()) location = null }
+    // leave Sold when its last sale price is gone (a discard), not when a search matches nothing
+    val anySold = state.cards.any { it.goneAt != null && it.soldEur != null }
+    LaunchedEffect(sold, anySold) { if (sold && !anySold) location = null }
     if (open != null) {
         BackHandler { openUuid = null }
         Column(Modifier.fillMaxSize()) {
@@ -115,7 +117,7 @@ fun CollectionScreen(container: AppContainer, initialQuery: String? = null, onOp
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 LocationMenu(state.locations, location, onSelect = { location = it }, allowAll = true, onNew = { newLocation = true },
-                    extras = if (state.cards.any { it.goneAt != null && it.soldEur != null }) listOf(Location(SOLD, "Sold")) else emptyList())
+                    extras = if (anySold) listOf(Location(SOLD, "Sold")) else emptyList())
                 SortMenu(sort) { sort = it }
                 MenuChip("Decks", onDecks)
             }
