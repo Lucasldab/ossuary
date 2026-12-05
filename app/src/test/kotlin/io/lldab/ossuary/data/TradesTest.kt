@@ -301,4 +301,28 @@ class TradesTest {
         flow.value = CollectionState(drafts = listOf(d))
         assertTrue(waiter.await())
     }
+
+    @Test fun giveWhySaysWhyACardCannotJoin() = runTest {
+        owned()
+        val a = collection.newTrade()
+        val b = collection.newTrade()
+        assertNull(collection.giveWhy(a, "c1"))
+        assertEquals("Dross Harvester is on another Trade's Give side", collection.giveWhy(b, "c1"))
+        assertEquals("a Card is no longer in the Collection", collection.giveWhy(b, "nope"))
+    }
+
+    @Test fun restoringADeletedTradeLeavesOutCardsTakenMeanwhile() = runTest {
+        owned()
+        val a = collection.newTrade()
+        collection.give(a, "c1")
+        collection.give(a, "c2")
+        val d = state().draft(a)!!
+        collection.deleteTrade(a)
+        val b = collection.newTrade()
+        collection.give(b, "c1")
+        val why = collection.restoreTrade(d)
+        assertEquals(listOf("Dross Harvester is on another Trade's Give side"), why)
+        assertEquals(listOf("c2"), state().draft(a)!!.give)
+        assertEquals(listOf("c1"), state().draft(b)!!.give)
+    }
 }

@@ -202,17 +202,20 @@ class CardCollection(
     }
 
     /** Put an owned Card on [trade]'s Give side. False when it is Gone, unknown, or on another Trade's Give side. */
-    suspend fun give(trade: String, card: String): Boolean {
+    suspend fun give(trade: String, card: String): Boolean = giveWhy(trade, card) == null
+
+    /** Like [give]: null when the Card joined the Give side, else why it could not (words for a snackbar). */
+    suspend fun giveWhy(trade: String, card: String): String? {
         val c = current().card(card)
-        if (c == null || c.goneAt != null) return false
+        if (c == null) return "a Card is no longer in the Collection"
+        if (c.goneAt != null) return "${c.name ?: "a Card"} is Gone"
         return db.withTransaction {
             val drafts = dao.allTradeDrafts().map { it.draft() }
             val d = drafts.find { it.uuid == trade }?.takeIf { it.open }
-            if (d == null || card in TradeDraft.givenElsewhere(drafts, except = trade)) {
-                false
-            } else {
-                dao.putTradeDraft(TradeDraftRow.of(d.withGive(card)))
-                true
+            when {
+                d == null -> "the Trade is no longer open"
+                card in TradeDraft.givenElsewhere(drafts, except = trade) -> "${c.name ?: "a Card"} is on another Trade's Give side"
+                else -> { dao.putTradeDraft(TradeDraftRow.of(d.withGive(card))); null }
             }
         }
     }
@@ -230,11 +233,28 @@ class CardCollection(
         }
     }
 
-    /** Put back an open Trade [deleteTrade] removed, with the same uuid and contents; a no-op when that uuid exists again. */
-    suspend fun restoreTrade(d: TradeDraft) {
-        db.withTransaction {
-            if (d.open && dao.tradeDraft(d.uuid) == null) dao.putTradeDraft(TradeDraftRow.of(d))
+    /**
+     * Put back an open Trade [deleteTrade] removed, with the same uuid and contents; a no-op when that uuid exists
+     * again. Give Cards that went Gone or onto another Trade meanwhile stay off; returns why for each (empty: all back).
+     */
+    suspend fun restoreTrade(d: TradeDraft): List<String> = db.withTransaction {
+        if (!d.open || dao.tradeDraft(d.uuid) != null) return@withTransaction emptyList()
+        val cards = current().cards.associateBy { it.uuid }
+        val elsewhere = TradeDraft.givenElsewhere(dao.allTradeDrafts().map { it.draft() }, except = d.uuid)
+        val why = mutableListOf<String>()
+        var kept = d
+        for (u in d.give) {
+            val c = cards[u]
+            val reason = when {
+                c == null -> "a Card is no longer in the Collection"
+                c.goneAt != null -> "${c.name ?: "a Card"} is Gone"
+                u in elsewhere -> "${c.name ?: "a Card"} is on another Trade's Give side"
+                else -> null
+            }
+            if (reason != null) { why += reason; kept = kept.withoutGive(u) }
         }
+        dao.putTradeDraft(TradeDraftRow.of(kept))
+        why
     }
 
     /**

@@ -164,7 +164,10 @@ private fun OpenView(container: AppContainer, state: CollectionState, d: TradeDr
                     notifier.undoable("Trade completed", act = { container.collection.complete(d.uuid) }) { container.collection.reopenTrade(d) }
                 })
                 TermButton("Delete Trade", enabled = d.open, onClick = {
-                    notifier.undoable("Trade deleted", act = { container.collection.deleteTrade(d.uuid); true }) { container.collection.restoreTrade(d) }
+                    notifier.undoable("Trade deleted", act = { container.collection.deleteTrade(d.uuid); true }) {
+                        val why = container.collection.restoreTrade(d)
+                        if (why.isNotEmpty()) notifier.say("Trade back, but not on the Give side: " + why.distinct().joinToString("; "))
+                    }
                 })
             }
         }
@@ -248,4 +251,8 @@ private fun CompletedView(container: AppContainer, state: CollectionState, t: Co
 internal fun Notifier.removedGive(container: AppContainer, trade: String, cards: List<String>) = undoable(
     "Removed",
     act = { container.collection.editTrade(trade) { t -> cards.fold(t) { acc, c -> acc.withoutGive(c) } } },
-) { container.collection.editTrade(trade) { t -> cards.fold(t) { acc, c -> acc.withGive(c) } } }
+) {
+    // the Card may have gone Gone or onto another Trade meanwhile: the same checks as adding it
+    val why = cards.mapNotNull { container.collection.giveWhy(trade, it) }
+    if (why.isNotEmpty()) say("Not put back: " + why.distinct().joinToString("; "))
+}

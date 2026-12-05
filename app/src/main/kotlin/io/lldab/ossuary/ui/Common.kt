@@ -225,6 +225,14 @@ fun Hairline() {
  * run there, never in a screen's scope, so leaving the screen cannot cancel either.
  */
 class Notifier(private val host: SnackbarHostState, private val scope: CoroutineScope) {
+    /** A plain message, no Undo. */
+    fun say(message: String) {
+        scope.launch {
+            host.currentSnackbarData?.dismiss()
+            host.showSnackbar(message, duration = SnackbarDuration.Long)
+        }
+    }
+
     /**
      * Runs [act] (false: it did nothing, no snackbar), then shows [message] with Undo; a tap runs [undo].
      * Both steps are not cancellable once started.

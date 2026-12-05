@@ -85,6 +85,9 @@ data class TradeDraft(
     fun withGive(card: String): TradeDraft = if (card in give) this else copy(give = give + card, refusal = null)
     fun withoutGive(card: String): TradeDraft = copy(give = give - card, refusal = null)
     fun withGet(entry: GetEntry): TradeDraft = copy(get = get + entry, refusal = null)
+    /** [entry] back at [index] (an Undo of its removal); nothing when it is already there. */
+    fun withGetAt(entry: GetEntry, index: Int): TradeDraft =
+        if (get.any { it.id == entry.id }) this else copy(get = get.toMutableList().also { it.add(index.coerceIn(0, it.size), entry) }, refusal = null)
     fun withoutGet(entryId: String): TradeDraft = copy(get = get.filterNot { it.id == entryId }, refusal = null)
     fun withGetEntry(id: String, change: (GetEntry) -> GetEntry): TradeDraft =
         copy(get = get.map { if (it.id == id) change(it) else it }, refusal = null)
