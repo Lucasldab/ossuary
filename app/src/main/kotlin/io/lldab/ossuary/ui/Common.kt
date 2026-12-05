@@ -3,6 +3,7 @@ package io.lldab.ossuary.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -13,6 +14,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
@@ -27,26 +30,22 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import io.lldab.ossuary.domain.Finish
 import io.lldab.ossuary.domain.ListView
-import androidx.compose.foundation.text.InlineTextContent
-import androidx.compose.foundation.text.appendInlineContent
-import androidx.compose.material3.LocalTextStyle
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.text.Placeholder
-import androidx.compose.ui.text.PlaceholderVerticalAlign
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.unit.em
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.layout.height
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.SolidColor
@@ -68,12 +67,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import coil3.compose.AsyncImage
 import io.lldab.ossuary.data.CollectionState
 import io.lldab.ossuary.data.HearthStatus
@@ -112,8 +114,15 @@ val EtchedBrush = Brush.horizontalGradient(listOf(Color(0xFFB8B8C0), Color.White
 /** The finish mark after a Card's name: a rainbow ✦ for foil, a silver ✧ for etched, nothing for non-foil. */
 @Composable
 fun FinishMark(f: Finish?, style: TextStyle = LocalTextStyle.current, modifier: Modifier = Modifier) {
+    if (finishGlyph(f) == null) return
+    MarkGlyph(f, style, modifier.padding(start = 4.dp))
+}
+
+/** The bare glyph of [FinishMark], no gap before it. */
+@Composable
+private fun MarkGlyph(f: Finish?, style: TextStyle, modifier: Modifier = Modifier) {
     val glyph = finishGlyph(f) ?: return
-    Text(glyph, modifier.padding(start = 4.dp), style = style.copy(brush = if (f == Finish.FOIL) FoilBrush else EtchedBrush),
+    Text(glyph, modifier, style = style.copy(brush = if (f == Finish.FOIL) FoilBrush else EtchedBrush),
         maxLines = 1, softWrap = false)
 }
 
@@ -135,7 +144,12 @@ fun MarkedLine(
 fun MarkedTitle(name: String, finish: Finish?, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.titleMedium, rest: String = "") {
     if (finishGlyph(finish) == null) return Text(name + rest, modifier, style = style)
     val text = buildAnnotatedString { append(name); appendInlineContent("mark", finishGlyph(finish)!!); append(rest) }
-    val mark = InlineTextContent(Placeholder(1.4.em, 1.em, PlaceholderVerticalAlign.TextCenter)) { FinishMark(finish, style) }
+    // the slot is wider and taller than the glyph (a gap either side), and the glyph is never clipped to it
+    val mark = InlineTextContent(Placeholder(1.6.em, 1.3.em, PlaceholderVerticalAlign.TextCenter)) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            MarkGlyph(finish, style.copy(lineHeight = 1.em), Modifier.wrapContentSize(unbounded = true))
+        }
+    }
     Text(text, modifier, style = style, inlineContent = mapOf("mark" to mark))
 }
 
