@@ -38,6 +38,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -134,8 +135,13 @@ fun ScanScreen(container: AppContainer) {
     // set from the Add tap until the Cards are in: a second tap must not add them twice
     var adding by remember { mutableStateOf(false) }
     // A Lot closes only when its snackbar goes without Undo: the close cannot be taken back once sent.
-    fun closeLot(lot: Lot) = notifier.deferred(lot.uuid, "Closing Lot ${lot.label}: ${counted(state.lotSize(lot.uuid), "Card")}") {
-        container.collection.closeLot(lot.uuid)
+    val focus = LocalFocusManager.current
+    fun closeLot(lot: Lot) {
+        // the keyboard would cover the snackbar and its Undo
+        focus.clearFocus()
+        notifier.deferred(lot.uuid, "Closing Lot ${lot.label}: ${counted(state.lotSize(lot.uuid), "Card")}") {
+            container.collection.closeLot(lot.uuid)
+        }
     }
     val reading by inView.collectAsState()
     val seenAt by lastSeen.collectAsState()
