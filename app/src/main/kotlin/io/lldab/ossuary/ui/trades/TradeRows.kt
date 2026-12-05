@@ -1,0 +1,49 @@
+package io.lldab.ossuary.ui.trades
+
+import io.lldab.ossuary.data.CollectionState
+import io.lldab.ossuary.domain.Card
+import io.lldab.ossuary.domain.CompletedTrade
+import io.lldab.ossuary.domain.Finish
+import io.lldab.ossuary.domain.Money
+import io.lldab.ossuary.domain.TradeDraft
+import io.lldab.ossuary.domain.label
+import io.lldab.ossuary.domain.totals
+import io.lldab.ossuary.ui.counted
+
+data class TradeRow(val uuid: String, val label: String, val detail: String, val difference: String)
+
+/** The Trades list: Trades on this phone (newest first), then completed ones (newest first). A sent one appears once. */
+fun tradeRows(state: CollectionState): List<TradeRow> {
+    val completed = state.trades.map { it.uuid }.toSet()
+    val drafts = state.drafts.filter { it.uuid !in completed }.map { d ->
+        val t = d.totals(state.cards, state.rates)
+        val detail = if (d.open) "open · Give side ${counted(t.give.count, "Card")} · Get side ${counted(t.get.count, "Card")}" else "waiting for hearth"
+        TradeRow(d.uuid, d.label, detail, t.differenceText(state.rates))
+    }
+    val done = state.trades.map { t ->
+        TradeRow(t.uuid, t.label, "completed ${Money.day(t.completedAt)}" + if (t.pending) " · waiting for hearth" else "",
+            t.totals(state.rates).differenceText(state.rates))
+    }
+    return drafts + done
+}
+
+/** Cards that can join [trade]'s Give side, name containing [query]: owned, on no Trade's Give side; most valuable first. */
+fun givable(state: CollectionState, trade: String, query: String): List<Card> {
+    val taken = TradeDraft.givenElsewhere(state.drafts)
+    val q = query.trim().lowercase()
+    return state.owned
+        .filter { it.uuid !in taken && (q.isEmpty() || it.name?.lowercase()?.contains(q) == true) }
+        .sortedWith(compareByDescending<Card> { it.priceEur ?: -1.0 }.thenBy { it.name ?: "￿" })
+}
+
+/** hearth undoes a Trade only on the day it completed, and only once it has it. */
+fun canUndo(t: CompletedTrade, now: String): Boolean = !t.pending && t.completedAt.take(10) == now.take(10)
+
+/** "Dross Harvester · MH3 #250 · foil · LP". */
+fun cardLine(c: Card): String = listOfNotNull(
+    c.name ?: "Unidentified Card",
+    c.set?.let { "${it.uppercase()} #${c.number}" },
+    c.finish.takeIf { it != Finish.NONFOIL }?.label,
+    c.condition.name,
+    c.lang.uppercase().takeIf { c.lang != "en" },
+).joinToString(" · ")

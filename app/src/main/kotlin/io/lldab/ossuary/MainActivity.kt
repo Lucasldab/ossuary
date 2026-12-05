@@ -71,7 +71,7 @@ class MainActivity : ComponentActivity() {
                             for ((r, label) in TABS) {
                                 val shown = if (r == "review" && reviewCount(state) > 0) "$label ${reviewCount(state)}" else label
                                 NavigationBarItem(
-                                    selected = route == r,
+                                    selected = route == r || (r == "trades" && route?.startsWith("trade/") == true),
                                     onClick = { nav.navigate(r) { launchSingleTop = true; popUpTo("scan") } },
                                     icon = {},
                                     label = { Text(shown) },
@@ -83,6 +83,14 @@ class MainActivity : ComponentActivity() {
                     NavHost(nav, startDestination = "scan", modifier = Modifier.padding(pad)) {
                         composable("scan") { io.lldab.ossuary.ui.scan.ScanScreen(container) }
                         composable("collection") { io.lldab.ossuary.ui.collection.CollectionScreen(container) }
+                        composable("trades") { io.lldab.ossuary.ui.trades.TradesScreen(container, onOpen = { nav.navigate("trade/$it") }) }
+                        composable("trade/{uuid}") { entry ->
+                            io.lldab.ossuary.ui.trades.TradeScreen(
+                                container, entry.arguments?.getString("uuid").orEmpty(),
+                                onScan = { nav.navigate("scan") { launchSingleTop = true; popUpTo("scan") } },
+                                onBack = { nav.popBackStack() },
+                            )
+                        }
                         composable("review") { io.lldab.ossuary.ui.review.ReviewScreen(container) }
                         composable("settings") { SettingsScreen(container) }
                     }
@@ -92,7 +100,7 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
-        val TABS = listOf("scan" to "Scan", "collection" to "Collection", "review" to "Review")
+        val TABS = listOf("scan" to "Scan", "collection" to "Collection", "trades" to "Trades", "review" to "Review")
 
         fun reviewCount(state: CollectionState): Int = io.lldab.ossuary.ui.review.reviewItems(state).size
     }
