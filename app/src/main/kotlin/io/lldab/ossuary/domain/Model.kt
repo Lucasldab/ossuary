@@ -77,6 +77,7 @@ data class Snapshot(
     val trades: List<CompletedTrade> = emptyList(),
     val decks: List<Deck> = emptyList(),
     val lots: List<Lot> = emptyList(),
+    val digital: Boolean = false,
 )
 
 @Serializable

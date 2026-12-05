@@ -27,11 +27,11 @@ import io.lldab.ossuary.domain.TradeSpec
  */
 data class Pending(val command: Command, val hint: Printing?, val at: String, val hints: Map<String, Printing> = emptyMap())
 
-data class View(val cards: List<Card>, val locations: List<Location>, val trades: List<CompletedTrade> = emptyList(), val decks: List<Deck> = emptyList(), val lots: List<Lot> = emptyList())
+data class View(val cards: List<Card>, val locations: List<Location>, val trades: List<CompletedTrade> = emptyList(), val decks: List<Deck> = emptyList(), val lots: List<Lot> = emptyList(), val digital: Boolean = false)
 
 /**
  * The snapshot with every pending command applied on top, in order: what the phone
- * shows until hearth's next snapshot. Deck, Cost, Lot and sale price commands show at once, too; a closing Lot is split
+ * shows until hearth's next snapshot. Deck, Cost, Lot, digital-printings and sale price commands show at once, too; a closing Lot is split
  * here with hearth's arithmetic. Trade Costs are not predicted (Decision 5). Pure; hearth's answer always wins at the next pull.
  * hearth refuses every change to a Gone card except discard (ledger._owned), so the
  * overlay does the same.
@@ -46,6 +46,7 @@ fun overlay(snapshot: Snapshot, pending: List<Pending>): View {
     val lots = LinkedHashMap<String, Lot>()
     snapshot.lots.forEach { lots[it.uuid] = it }
     val locations = snapshot.locations.toMutableList()
+    var digital = snapshot.digital
     val rates = snapshot.rates
     for (p in pending) {
         when (val c = p.command) {
@@ -77,13 +78,14 @@ fun overlay(snapshot: Snapshot, pending: List<Pending>): View {
             is Command.OpenLot -> if (c.lot.uuid !in lots) lots[c.lot.uuid] = Lot(
                 c.lot.uuid, c.lot.label, c.lot.amount, c.lot.currency, Costs.toEur(c.lot.amount, c.lot.currency, rates), p.at, pending = true,
             )
+            is Command.SetDigital -> digital = c.on
             is Command.CloseLot -> lots[c.lot]?.takeIf { it.open }?.let { lot ->
                 lots[c.lot] = lot.copy(closedAt = p.at, pending = true)
                 closeLot(lot, cards)
             }
         }
     }
-    return View(cards.values.toList(), locations, trades.values.sortedByDescending { it.completedAt }, decks.values.toList(), lots.values.toList())
+    return View(cards.values.toList(), locations, trades.values.sortedByDescending { it.completedAt }, decks.values.toList(), lots.values.toList(), digital)
 }
 
 private inline fun MutableMap<String, Card>.change(uuid: String, f: (Card) -> Card) {

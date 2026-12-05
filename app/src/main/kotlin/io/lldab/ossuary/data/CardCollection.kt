@@ -68,6 +68,8 @@ data class CollectionState(
     val decks: List<Deck> = emptyList(),
     /** Lots, oldest first; at most one open. */
     val lots: List<Lot> = emptyList(),
+    /** Whether hearth offers digital-only Printings; the phone's own choice shows until hearth answers. */
+    val digital: Boolean = false,
     /** The open Trade whose Get side Scan adds to; null: Scan adds to the Collection. */
     val scanTrade: String? = null,
     /** False only until the first read of the database: "not found" is not known yet. */
@@ -137,6 +139,7 @@ class CardCollection(
             trades = view.trades,
             decks = view.decks,
             lots = view.lots,
+            digital = view.digital,
             scanTrade = scanTrade?.takeIf { s -> drafts.any { it.uuid == s && it.open } },
             loaded = true,
         )
@@ -196,6 +199,10 @@ class CardCollection(
     suspend fun discard(card: String) = enqueue(listOf(Command.Discard(newId(), card)), null, "Discard ${nameOf(card)}")
 
     /** What was paid for a Card, or (null) its Cost is unknown. A Cost set here takes the Card out of its Lot. */
+    /** Whether hearth offers digital-only Printings (Magic Online, Arena) and Alchemy names. */
+    suspend fun setDigital(on: Boolean) =
+        enqueue(listOf(Command.SetDigital(newId(), on)), null, "Digital printings " + if (on) "on" else "off")
+
     suspend fun setCost(card: String, cost: Typed?) = enqueue(
         listOf(Command.SetCost(newId(), card, cost?.let { Paid(it.amount, it.currency, today()) })), null,
         "${nameOf(card)}: " + (cost?.let { "paid ${Money.typed(it.amount, it.currency)}" } ?: "Cost unknown"),

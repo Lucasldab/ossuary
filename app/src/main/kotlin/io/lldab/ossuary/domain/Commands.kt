@@ -120,6 +120,9 @@ sealed interface Command {
 
     @Serializable @SerialName("close_lot")
     data class CloseLot(override val id: String, val lot: String) : Command
+
+    @Serializable @SerialName("set_digital")
+    data class SetDigital(override val id: String, val on: Boolean) : Command
 }
 
 /** The Card a command is about, or null for a Location, Trade, Deck or Lot command. */
@@ -134,7 +137,7 @@ val Command.cardUuid: String?
         is Command.Discard -> card
         is Command.SetCost -> card
         is Command.AddLocation, is Command.CompleteTrade, is Command.UndoTrade, is Command.AddDeck, is Command.RefreshDeck, is Command.SetDeck, is Command.DeleteDeck,
-        is Command.OpenLot, is Command.CloseLot -> null
+        is Command.OpenLot, is Command.CloseLot, is Command.SetDigital -> null
     }
 
 /** hearth's answer to one command: applied | duplicate | refused (with reason) | retry. */

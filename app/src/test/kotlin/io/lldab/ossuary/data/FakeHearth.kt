@@ -52,6 +52,7 @@ class FakeHearth : Hearth {
     val trades = linkedMapOf<String, CompletedTrade>()
     val decks = linkedMapOf<String, Deck>()
     val lots = linkedMapOf<String, Lot>()
+    var digital = false
     private fun eur(p: Paid) = Costs.toEur(p.amount, p.currency, rates)
     var archidektCards = listOf(DeckLine("Sol Ring", priceEur = 1.5), DeckLine("Mohiam, Imperial Truthsayer", board = Board.COMMANDER, priceEur = 0.4))
     val locations = mutableListOf(Location("loc-1", "Trade binder"))
@@ -66,7 +67,7 @@ class FakeHearth : Hearth {
     override suspend fun collection(): Snapshot {
         gate()
         if (failPull) throw HearthException(null, "connection reset")
-        return Snapshot(cards.values.toList(), locations.toList(), rates, "loc-1", trades = trades.values.reversed(), decks = decks.values.toList(), lots = lots.values.toList())
+        return Snapshot(cards.values.toList(), locations.toList(), rates, "loc-1", trades = trades.values.reversed(), decks = decks.values.toList(), lots = lots.values.toList(), digital = digital)
     }
 
     override suspend fun send(commands: List<Command>): List<CommandResult> {
@@ -145,6 +146,7 @@ class FakeHearth : Hearth {
             }
             is Command.OpenLot -> lots[c.lot.uuid] = Lot(c.lot.uuid, c.lot.label, c.lot.amount, c.lot.currency,
                 eur(Paid(c.lot.amount, c.lot.currency, c.lot.on)), "2026-12-06T09:00:00")
+            is Command.SetDigital -> digital = c.on
             is Command.CloseLot -> lots.computeIfPresent(c.lot) { _, lot ->
                 val amountEur = lot.amountEur ?: 0.0
                 val members = cards.values.filter { it.lot == lot.uuid }

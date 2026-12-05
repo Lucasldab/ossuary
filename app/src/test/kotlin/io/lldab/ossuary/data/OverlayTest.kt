@@ -37,6 +37,13 @@ class OverlayTest {
     private val clb = Printing("s2", "Dross Harvester", "clb", number = "750", prices = Prices(eur = "0.30", eurFoil = "0.90"))
     private fun p(c: Command, hint: Printing? = null) = Pending(c, hint, "2026-12-06T09:00:00")
 
+    @Test fun pendingSetDigitalWinsOverTheSnapshot() {
+        assertEquals(false, overlay(Snapshot(), emptyList()).digital)
+        assertEquals(true, overlay(Snapshot(), listOf(p(Command.SetDigital("dg1", true)))).digital)
+        assertEquals(false, overlay(Snapshot(digital = true), listOf(p(Command.SetDigital("dg1", false)))).digital)
+        assertEquals(true, overlay(Snapshot(digital = true), emptyList()).digital)
+    }
+
     @Test fun nothingPendingIsTheSnapshot() {
         val v = overlay(snapshot, emptyList())
         assertEquals(listOf(dross), v.cards)

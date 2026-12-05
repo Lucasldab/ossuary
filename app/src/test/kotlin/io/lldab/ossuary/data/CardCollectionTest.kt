@@ -50,6 +50,15 @@ class CardCollectionTest {
 
     private suspend fun state() = collection.state.first()
 
+    @Test fun setDigitalShowsBeforeAnySync() = runTest {
+        hearth.reachable = false
+        assertEquals(false, state().digital)
+        collection.setDigital(true)
+        val s = state()
+        assertEquals(true, s.digital)
+        assertEquals(1, s.waiting)
+    }
+
     @Test fun anOfflineAddShowsAndWaits() = runTest {
         hearth.reachable = false
         val added = collection.add(draft(printing = null), 2)

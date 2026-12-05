@@ -13,6 +13,16 @@ class CommandsTest {
     private fun json(s: String): JsonElement = Json.parseToJsonElement(s)
 
     // The shapes cardslib/ledger.py reads; a null field is left out, not sent as null.
+    @Test fun setDigitalWire() {
+        val c = Command.SetDigital("dg1", true)
+        assertEquals("""{"type":"set_digital","id":"dg1","on":true}""", OssuaryJson.encodeToString(Command.serializer(), c))
+    }
+
+    @Test fun snapshotDigitalDefaultsOff() {
+        assertEquals(false, OssuaryJson.decodeFromString(Snapshot.serializer(), "{}").digital)
+        assertEquals(true, OssuaryJson.decodeFromString(Snapshot.serializer(), """{"digital":true}""").digital)
+    }
+
     @Test fun addWithoutAPrintingCarriesTheSuggestion() = assertEquals(
         json("""{"id":"k1","type":"add","card":{"uuid":"c1","name":"Dross Harvester","status":"unconfirmed",
                 "finish":"nonfoil","condition":"NM","lang":"en","location":"loc-1","set":"mh3","number":"250"}}"""),
