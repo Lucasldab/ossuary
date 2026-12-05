@@ -5,6 +5,14 @@ import io.lldab.ossuary.ui.OneLine
 import io.lldab.ossuary.ui.SlimField
 import io.lldab.ossuary.domain.CostSource
 import io.lldab.ossuary.domain.parseAmount
+import androidx.compose.foundation.clickable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.semantics.Role
+import io.lldab.ossuary.domain.HistoryRange
+import io.lldab.ossuary.domain.PriceDay
+import io.lldab.ossuary.domain.historyLine
+import java.time.LocalDate
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -63,6 +71,16 @@ fun CardDetail(container: AppContainer, card: Card, onFits: ((String) -> Unit)? 
                     "EN price".takeIf { c.lang != "en" }, "waiting for hearth".takeIf { c.pending }, "in trade".takeIf { giving != null }).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall, color = OnSurfaceMuted)
                 Amount(Money.cardPrice(c, state.rates))
+                val id = c.scryfallId
+                if (id != null) {
+                    var range by rememberSaveable(c.uuid) { mutableStateOf(HistoryRange.D30) }
+                    var days by remember(id, c.finish) { mutableStateOf<List<PriceDay>?>(null) }
+                    LaunchedEffect(id, c.finish) { days = container.priceHistory(id, c.finish) }
+                    days?.let { historyLine(it, range, LocalDate.now()) }?.let { line ->
+                        Text(line, Modifier.clickable(role = Role.Button) { range = range.next() },
+                            style = MaterialTheme.typography.labelSmall, color = OnSurfaceMuted, softWrap = false, maxLines = 1)
+                    }
+                }
                 val cost = costParts(c, state.lots, state.rates)
                 // only the label may be cut short; every amount stays whole
                 Row {
