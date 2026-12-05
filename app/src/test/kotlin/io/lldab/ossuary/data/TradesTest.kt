@@ -12,7 +12,11 @@ import io.lldab.ossuary.domain.Printing
 import io.lldab.ossuary.domain.Side
 import io.lldab.ossuary.domain.Status
 import io.lldab.ossuary.domain.TradeDraft
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -291,6 +295,28 @@ class TradesTest {
         assertTrue(collection.complete(t))
         collection.sync()
         assertEquals(1, hearth.trades.size)
+    }
+
+    @Test fun reopeningWritesTheDraftAndTheUndoTogether() = runTest {
+        owned()
+        val t = collection.newTrade()
+        collection.give(t, "c1")
+        collection.complete(t)
+        collection.sync()
+        val d = TradeDraft(uuid = t, createdAt = "2026-12-05T10:00:00", name = "Erik")
+        val seen = java.util.Collections.synchronizedList(mutableListOf<Boolean>())
+        // every database state a pull could read: the draft is never there without the Undo behind it
+        val watcher = launch(Dispatchers.IO) {
+            db.dao().tradeDrafts().collect { rows ->
+                if (rows.any { it.uuid == t }) {
+                    seen += db.dao().unsent(100).any { r -> r.command().let { it is Command.UndoTrade && it.trade == t } }
+                }
+            }
+        }
+        collection.reopenTrade(d)
+        withContext(Dispatchers.IO) { while (seen.isEmpty()) delay(10) }
+        assertTrue(seen.all { it })
+        watcher.cancel()
     }
 
     @Test fun awaitStateWaitsForTheDraftAndGivesUp() = runTest {
