@@ -1,0 +1,66 @@
+package io.lldab.ossuary.ui.scan
+
+import io.lldab.ossuary.data.CardDraft
+import io.lldab.ossuary.data.Lookup
+import io.lldab.ossuary.domain.Condition
+import io.lldab.ossuary.domain.Finish
+import io.lldab.ossuary.domain.Money
+import io.lldab.ossuary.domain.Price
+import io.lldab.ossuary.domain.Printing
+import io.lldab.ossuary.domain.Rates
+import io.lldab.ossuary.domain.Status
+import io.lldab.ossuary.recognize.Recognition
+
+/**
+ * The sheet over the camera for one recognised (or searched) Card name. It confirms
+ * only when the shown Printing is the Suggested printing (the Confirm button) or was
+ * picked in the picker: D7.
+ */
+data class ScanSheet(
+    val name: String,
+    val printing: Printing? = null,
+    val suggested: Boolean = false,
+    val picked: Boolean = false,
+    val suggestedSet: String? = null,
+    val suggestedNumber: String? = null,
+    val finish: Finish = Finish.NONFOIL,
+    val condition: Condition = Condition.NM,
+    val lang: String = "en",
+    val quantity: Int = 1,
+    val loading: Boolean = true,
+) {
+    val confirms: Boolean get() = printing != null && (suggested || picked)
+    val addLabel: String get() = if (confirms) "Confirm" else "Add unconfirmed"
+
+    /** The Finishes the shown Printing exists in (all three while unknown). */
+    val finishes: List<Finish>
+        get() = printing?.finishes?.mapNotNull { f -> Finish.entries.find { it.name.lowercase() == f } }
+            ?.takeIf { it.isNotEmpty() } ?: Finish.entries.toList()
+
+    fun withLookup(l: Lookup): ScanSheet = withPrinting(l.suggested ?: l.default, suggested = l.suggested != null, picked = false)
+
+    fun picked(p: Printing): ScanSheet = withPrinting(p, suggested = false, picked = true)
+
+    fun withQuantity(n: Int): ScanSheet = copy(quantity = n.coerceIn(1, 99))
+
+    fun price(rates: Rates?): Price? = printing?.let { Money.priceOf(it, finish, rates) }
+
+    fun draft(location: String) = CardDraft(
+        name = name, printing = printing, status = if (confirms) Status.CONFIRMED else Status.UNCONFIRMED,
+        finish = finish, condition = condition, lang = lang, location = location,
+        suggestedSet = suggestedSet, suggestedNumber = suggestedNumber,
+    )
+
+    private fun withPrinting(p: Printing?, suggested: Boolean, picked: Boolean): ScanSheet {
+        val next = copy(printing = p, suggested = suggested, picked = picked, loading = false)
+        return if (next.finish in next.finishes) next else next.copy(finish = next.finishes.first())
+    }
+
+    companion object {
+        fun of(rec: Recognition.Card) = ScanSheet(
+            name = rec.name, suggestedSet = rec.set, suggestedNumber = rec.number, lang = rec.lang ?: "en",
+        )
+
+        fun ofName(name: String) = ScanSheet(name = name)
+    }
+}

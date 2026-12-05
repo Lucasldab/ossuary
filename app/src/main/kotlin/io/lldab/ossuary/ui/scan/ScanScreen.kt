@@ -1,0 +1,230 @@
+package io.lldab.ossuary.ui.scan
+
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageProxy
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import io.lldab.ossuary.data.AppContainer
+import io.lldab.ossuary.domain.Condition
+import io.lldab.ossuary.domain.Money
+import io.lldab.ossuary.recognize.MlKitTextSource
+import io.lldab.ossuary.recognize.NameCatalog
+import io.lldab.ossuary.recognize.Recognition
+import io.lldab.ossuary.recognize.Recognizer
+import io.lldab.ossuary.ui.Amount
+import io.lldab.ossuary.ui.CardImage
+import io.lldab.ossuary.ui.ChoiceRow
+import io.lldab.ossuary.ui.LocationMenu
+import io.lldab.ossuary.ui.NewLocationDialog
+import io.lldab.ossuary.ui.picker.NameSearchField
+import io.lldab.ossuary.ui.picker.PrintingPicker
+import io.lldab.ossuary.ui.theme.Background
+import io.lldab.ossuary.ui.theme.OnSurfaceMuted
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
+
+private const val OFFER_SEARCH_AFTER_MS = 4_000L
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ScanScreen(container: AppContainer) {
+    val context = LocalContext.current
+    val state by container.state.collectAsState()
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+
+    var hasCamera by remember {
+        mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+    }
+    val askCamera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { hasCamera = it }
+    LaunchedEffect(Unit) { if (!hasCamera) askCamera.launch(Manifest.permission.CAMERA) }
+
+    // The name list is on the phone (refreshed by sync whenever hearth's version changes).
+    val catalogVersion by container.collection.catalogVersion.collectAsState(initial = null)
+    val names by produceState(emptyList<String>(), catalogVersion) { value = container.collection.names() }
+    val source = remember { MlKitTextSource() }
+    DisposableEffect(Unit) { onDispose { source.close() } }
+    val recognizer = remember { AtomicReference<Recognizer<ImageProxy>?>(null) }
+    LaunchedEffect(names) {
+        recognizer.set(if (names.isEmpty()) null else withContext(Dispatchers.Default) { Recognizer(source, NameCatalog(names)) })
+    }
+
+    // Frames arrive on the camera's thread; results reach Compose through flows.
+    val paused = remember { AtomicBoolean(false) }
+    val inView = remember { MutableStateFlow<String?>(null) }
+    val lastSeen = remember { MutableStateFlow(System.currentTimeMillis()) }
+    val recognitions = remember { MutableSharedFlow<Recognition>(extraBufferCapacity = 4) }
+    val analyzer = remember {
+        ImageAnalysis.Analyzer { frame ->
+            try {
+                val r = recognizer.get()
+                if (r != null && !paused.get()) {
+                    val got = runBlocking { r.feed(frame) }
+                    inView.value = r.inView
+                    if (r.inView != null) lastSeen.value = System.currentTimeMillis()
+                    if (got != null) recognitions.tryEmit(got)
+                }
+            } catch (e: Exception) {
+                // a failed frame is just a dropped frame
+            } finally {
+                frame.close()
+            }
+        }
+    }
+
+    var sheet by remember { mutableStateOf<ScanSheet?>(null) }
+    var picking by remember { mutableStateOf(false) }
+    var newLocation by remember { mutableStateOf(false) }
+    val reading by inView.collectAsState()
+    val seenAt by lastSeen.collectAsState()
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(1_000); now = System.currentTimeMillis() } }
+
+    fun open(s: ScanSheet) {
+        paused.set(true)
+        sheet = s
+        scope.launch {
+            val l = container.collection.lookup(s.name, s.suggestedSet, s.suggestedNumber, s.lang)
+            sheet = sheet?.takeIf { it.name == s.name }?.withLookup(l)
+        }
+    }
+
+    fun close() {
+        sheet = null
+        paused.set(false)
+    }
+
+    LaunchedEffect(Unit) {
+        recognitions.collect { rec ->
+            when (rec) {
+                is Recognition.Card -> if (sheet == null) open(ScanSheet.of(rec))
+                Recognition.Token -> snackbar.showSnackbar("Tokens and emblems are not Cards")
+            }
+        }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        if (hasCamera) {
+            CameraPreview(analyzer, Modifier.fillMaxSize())
+        } else {
+            Text("No camera permission: add Cards by name.", Modifier.align(Alignment.Center), color = OnSurfaceMuted)
+        }
+        Column(Modifier.fillMaxWidth().background(Background.copy(alpha = 0.85f)).padding(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("New Cards go to", style = MaterialTheme.typography.labelMedium)
+                LocationMenu(state.locations, state.defaultLocation, onSelect = { uuid ->
+                    uuid?.let { scope.launch { container.collection.setDefaultLocation(it) } }
+                }, allowAll = false, onNew = { newLocation = true })
+            }
+            val offerSearch = hasCamera && now - seenAt > OFFER_SEARCH_AFTER_MS
+            NameSearchField(names, onPick = { open(ScanSheet.ofName(it)) }, emphasised = offerSearch || !hasCamera)
+            if (names.isEmpty()) Text("No name list yet: sync with hearth (Settings).", color = OnSurfaceMuted)
+        }
+        reading?.let {
+            Text(it, style = MaterialTheme.typography.titleLarge, modifier = Modifier.align(Alignment.Center)
+                .background(Background.copy(alpha = 0.7f)).padding(8.dp))
+        }
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+    }
+
+    if (newLocation) {
+        NewLocationDialog(onDismiss = { newLocation = false }, onCreate = { name ->
+            newLocation = false
+            scope.launch { container.collection.setDefaultLocation(container.collection.addLocation(name)) }
+        })
+    }
+
+    val s = sheet ?: return
+    ModalBottomSheet(onDismissRequest = { close() }) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                CardImage(s.printing?.let { container.imageUrl(it.scryfallId) }, Modifier.size(width = 110.dp, height = 153.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(s.name, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        when {
+                            s.loading -> "Asking hearth…"
+                            s.printing == null -> "Printing unknown (hearth unreachable)" +
+                                (s.suggestedSet?.let { " · read ${it.uppercase()} #${s.suggestedNumber}" } ?: "")
+                            else -> "${s.printing.set.uppercase()} #${s.printing.number}" +
+                                (if (s.suggested) " · Suggested printing" else if (!s.picked) " · default Printing" else "")
+                        },
+                        style = MaterialTheme.typography.bodySmall, color = OnSurfaceMuted,
+                    )
+                    Amount(s.price(state.rates)?.let { (if (it.approx) "≈" else "") + Money.both(it.eur, state.rates) } ?: "no price")
+                    if (s.lang != "en") Text("EN price", style = MaterialTheme.typography.labelSmall, color = OnSurfaceMuted)
+                }
+            }
+            ChoiceRow(s.finishes, s.finish, { it.label }) { sheet = s.copy(finish = it) }
+            ChoiceRow(Condition.entries.toList(), s.condition, { it.name }) { sheet = s.copy(condition = it) }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(s.lang, { v -> sheet = s.copy(lang = v.lowercase().take(3)) }, singleLine = true,
+                    label = { Text("Language") }, modifier = Modifier.size(width = 110.dp, height = 64.dp))
+                TextButton(onClick = { sheet = s.withQuantity(s.quantity - 1) }) { Text("−") }
+                Text("${s.quantity}", style = MaterialTheme.typography.titleMedium)
+                TextButton(onClick = { sheet = s.withQuantity(s.quantity + 1) }) { Text("+") }
+            }
+            val location = state.defaultLocation
+            if (location == null) Text("Sync with hearth first: there is no Location yet.", color = MaterialTheme.colorScheme.error)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(enabled = location != null && !s.loading, onClick = {
+                    val loc = location ?: return@Button
+                    scope.launch {
+                        container.collection.add(s.draft(loc), s.quantity)
+                        close()
+                        snackbar.showSnackbar("Added ${s.quantity}× ${s.name}" + if (s.confirms) "" else " (Unconfirmed)")
+                    }
+                }) { Text(s.addLabel) }
+                OutlinedButton(enabled = !s.loading, onClick = { picking = true }) { Text("Change printing") }
+            }
+        }
+    }
+
+    if (picking) {
+        PrintingPicker(container, s.name, s.lang, s.printing?.takeIf { s.suggested }?.scryfallId,
+            onPick = { p -> picking = false; sheet = s.picked(p) }, onDismiss = { picking = false })
+    }
+}
