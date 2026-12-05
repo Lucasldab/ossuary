@@ -2,6 +2,7 @@ package io.lldab.ossuary.ui.trades
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -58,10 +59,16 @@ fun TradeScreen(container: AppContainer, uuid: String, onScan: () -> Unit, onBac
     BackHandler(onBack = onBack)
     val done = state.trade(uuid)
     val draft = state.draft(uuid)
+    var seen by remember(uuid) { mutableStateOf(false) }
+    if (done != null || draft != null) seen = true
     when {
         done != null -> CompletedView(container, state, done, onBack)
         draft != null -> OpenView(container, state, draft, onScan, onBack)
-        else -> LaunchedEffect(uuid) { onBack() }
+        seen -> LaunchedEffect(uuid) { onBack() }
+        else -> Column(Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
+            TextButton(onClick = onBack) { Text("← Trades") }
+            Text("Opening the Trade…", color = OnSurfaceMuted)
+        }
     }
 }
 
@@ -74,11 +81,11 @@ private fun SideHeader(title: String, side: SideTotal, rates: io.lldab.ossuary.d
 }
 
 @Composable
-private fun CashField(sek: Long, onChange: (Long) -> Unit) {
+private fun CashField(sek: Long, enabled: Boolean, onChange: (Long) -> Unit) {
     var text by remember { mutableStateOf(if (sek == 0L) "" else sek.toString()) }
     OutlinedTextField(
         text, { v -> val digits = v.filter(Char::isDigit).take(7); text = digits; onChange(digits.toLongOrNull() ?: 0L) },
-        label = { Text("Cash, kr") }, singleLine = true,
+        label = { Text("Cash, kr") }, singleLine = true, enabled = enabled,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.width(130.dp),
     )
 }
@@ -117,7 +124,7 @@ private fun OpenView(container: AppContainer, state: CollectionState, d: TradeDr
         item {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(enabled = d.open, onClick = { picking = true }) { Text("Add from Collection") }
-                CashField(d.giveCashSek) { v -> edit { it.withCash(Side.GIVE, v) } }
+                CashField(d.giveCashSek, d.open) { v -> edit { it.withCash(Side.GIVE, v) } }
             }
         }
         item { SideHeader("Get side", totals.get, state.rates) }
@@ -135,7 +142,7 @@ private fun OpenView(container: AppContainer, state: CollectionState, d: TradeDr
         item {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(enabled = d.open, onClick = { scope.launch { container.collection.setScanTrade(d.uuid); onScan() } }) { Text("Scan Get side") }
-                CashField(d.getCashSek) { v -> edit { it.withCash(Side.GET, v) } }
+                CashField(d.getCashSek, d.open) { v -> edit { it.withCash(Side.GET, v) } }
             }
         }
         item {
@@ -158,7 +165,7 @@ private fun OpenView(container: AppContainer, state: CollectionState, d: TradeDr
             onDismissRequest = { ask = null },
             title = { Text("Complete this Trade?") },
             text = {
-                Text("Give side: ${counted(totals.give.count, "Card")} become Gone. Get side: ${counted(totals.get.count, "Card")} go to " +
+                Text("Give side: ${counted(totals.give.count, "Card")} (they become Gone). Get side: ${counted(totals.get.count, "Card")}, into " +
                     "${state.locationName(state.defaultLocation) ?: "the default Location"}. Each side's Trade value is frozen at today's Prices.")
             },
             confirmButton = { TextButton(onClick = { ask = null; scope.launch { container.collection.complete(d.uuid) } }) { Text("Complete") } },
@@ -218,7 +225,7 @@ private fun CompletedView(container: AppContainer, state: CollectionState, t: Co
             item { SideHeader(title, if (side == Side.GIVE) totals.give else totals.get, state.rates) }
             items(t.side(side), key = { "${side.name}-${it.card}" }) { tc ->
                 Row {
-                    Text(state.card(tc.card)?.let(::cardLine) ?: "A discarded Card", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                    Text(state.card(tc.card)?.let(::cardLine) ?: "A Card no longer in the Collection", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                     Amount(tc.valueEur?.let { (if (tc.valueApprox) "≈" else "") + Money.both(it, state.rates) } ?: "no price",
                         style = MaterialTheme.typography.bodySmall)
                 }
