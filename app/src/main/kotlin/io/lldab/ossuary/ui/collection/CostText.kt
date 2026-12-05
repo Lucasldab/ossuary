@@ -26,12 +26,19 @@ private fun pctText(pct: Int?): String = pct?.let { " (" + (if (it < 0) MINUS el
  * "Traded for €2.10 · now …", "in open Lot Play Booster", "Paid R$40.00 · waiting for hearth", "Cost unknown".
  * In kr when the Cost was typed in kr or R$ and rates are known; in EUR otherwise.
  */
-fun costLine(c: Card, lots: List<Lot>, rates: Rates?): String {
+fun costLine(c: Card, lots: List<Lot>, rates: Rates?): String = costParts(c, lots, rates).text
+
+/** The Cost line in pieces: only [label] may be cut short on screen; [amount] and [rest] hold the figures. */
+data class CostParts(val label: String, val amount: String? = null, val rest: String? = null) {
+    val text: String get() = listOfNotNull(listOfNotNull(label, amount).joinToString(" "), rest).joinToString(" · ")
+}
+
+fun costParts(c: Card, lots: List<Lot>, rates: Rates?): CostParts {
     val lotLabel = c.lot?.let { u -> lots.find { it.uuid == u }?.label } ?: "Lot"
     val cost = c.costEur ?: return when (c.costSource) {
-        CostSource.LOT -> "in open Lot $lotLabel"
-        CostSource.BOUGHT -> c.costAmount?.let { a -> "Paid ${Money.typed(a, c.costCurrency ?: Currency.EUR)} · waiting for hearth" } ?: "Cost unknown"
-        else -> "Cost unknown"
+        CostSource.LOT -> CostParts("in open Lot $lotLabel")
+        CostSource.BOUGHT -> c.costAmount?.let { a -> CostParts("Paid", Money.typed(a, c.costCurrency ?: Currency.EUR), "waiting for hearth") } ?: CostParts("Cost unknown")
+        else -> CostParts("Cost unknown")
     }
     val head = when (c.costSource) {
         CostSource.LOT -> "Lot $lotLabel"
@@ -42,12 +49,12 @@ fun costLine(c: Card, lots: List<Lot>, rates: Rates?): String {
     val pct = pctText(Costs.gain(c)?.pct)
     val currency = c.costCurrency
     if (rates == null || currency == null || currency == Currency.EUR) {
-        return "$head ${Money.eur(cost)} · now ${Money.eur(value)} · ${signedEur(Costs.cents(value - cost))}$pct"
+        return CostParts(head, Money.eur(cost), "now ${Money.eur(value)} · ${signedEur(Costs.cents(value - cost))}$pct")
     }
     val amount = c.costAmount
     val paidKr = if (currency == Currency.SEK && amount != null) amount.roundToLong() else (cost * rates.sek).roundToLong()
     val nowKr = (value * rates.sek).roundToLong()
-    return "$head $paidKr kr · now $nowKr kr · ${signedKr(Costs.gain(c)?.let { (it.eur * rates.sek).roundToLong() } ?: (nowKr - paidKr))}$pct"
+    return CostParts(head, "$paidKr kr", "now $nowKr kr · ${signedKr(Costs.gain(c)?.let { (it.eur * rates.sek).roundToLong() } ?: (nowKr - paidKr))}$pct")
 }
 
 /** The Collection header's Cost line over the shown Cards; null when there is nothing to say. */

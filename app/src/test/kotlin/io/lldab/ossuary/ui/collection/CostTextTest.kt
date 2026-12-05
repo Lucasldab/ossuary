@@ -46,6 +46,13 @@ class CostTextTest {
         assertEquals("Paid R$40.00 · waiting for hearth", costLine(card(CostSource.BOUGHT, null, 40.0, Currency.BRL), lots, rates))
     }
 
+    @Test fun partsKeepAmountsApartFromTheLabel() {
+        val lot = costParts(card(CostSource.LOT, 1.95, 21.91, Currency.SEK, lot = "L1"), lots, rates)
+        assertEquals(CostParts("Lot Play Booster", "22 kr", "now 38 kr · +16 kr (+73%)"), lot)
+        val trade = costParts(card(CostSource.TRADE, 4.07, 4.07, Currency.EUR, price = 2.75), lots, rates)
+        assertEquals(CostParts("Traded for", "€4.07", "now €2.75 · −€1.32 (−32%)"), trade)
+    }
+
     @Test fun header() {
         assertEquals("Cost €120.00 · now €171.00 · +€51.00 · 14 unknown",
             headerCost(Costs.Summary(120.0, 171.0, 30, 14), sold = false))

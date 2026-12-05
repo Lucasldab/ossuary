@@ -63,7 +63,13 @@ fun CardDetail(container: AppContainer, card: Card, onFits: ((String) -> Unit)? 
                     "EN price".takeIf { c.lang != "en" }, "waiting for hearth".takeIf { c.pending }, "in trade".takeIf { giving != null }).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall, color = OnSurfaceMuted)
                 Amount(Money.cardPrice(c, state.rates))
-                OneLine(costLine(c, state.lots, state.rates), style = MaterialTheme.typography.labelSmall, color = OnSurfaceMuted)
+                val cost = costParts(c, state.lots, state.rates)
+                // only the label may be cut short; every amount stays whole
+                Row {
+                    OneLine(cost.label, Modifier.weight(1f, fill = false), MaterialTheme.typography.labelSmall, OnSurfaceMuted)
+                    cost.amount?.let { Text(" $it", style = MaterialTheme.typography.labelSmall, color = OnSurfaceMuted, softWrap = false, maxLines = 1) }
+                }
+                cost.rest?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = OnSurfaceMuted, softWrap = false, maxLines = 1) }
                 Money.priceAge(c)?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = OnSurfaceMuted) }
                 Text("scanned ${Money.day(c.scannedAt)}", style = MaterialTheme.typography.labelSmall, color = OnSurfaceMuted)
             }
