@@ -24,7 +24,9 @@ import io.lldab.ossuary.data.HearthStatus
 import io.lldab.ossuary.data.HttpHearth
 import io.lldab.ossuary.data.Urls
 import io.lldab.ossuary.data.cleanToken
+import io.lldab.ossuary.ui.TextToggle
 import io.lldab.ossuary.ui.counted
+import io.lldab.ossuary.ui.theme.OnSurfaceMuted
 import io.lldab.ossuary.ui.theme.ErrorRed
 import io.lldab.ossuary.ui.waitingText
 import kotlinx.coroutines.flow.first
@@ -82,5 +84,9 @@ fun SettingsScreen(container: AppContainer) {
             color = if (state.hearth == HearthStatus.UNAUTHORIZED || state.hearth == HearthStatus.NO_ADDRESS) ErrorRed else MaterialTheme.colorScheme.onBackground,
         )
         Text("${waitingText(state.waiting)} · ${counted(state.owned.size, "Card")}", style = MaterialTheme.typography.bodySmall)
+        TextToggle(digitalLabel(state.digital), state.digital, { scope.launch { container.collection.setDigital(!state.digital) } })
+        Text("Magic Online and Arena-only printings, and Alchemy cards", style = MaterialTheme.typography.bodySmall, color = OnSurfaceMuted)
     }
 }
+
+fun digitalLabel(on: Boolean) = "digital printings: " + if (on) "on" else "off"

@@ -5,6 +5,7 @@ import io.lldab.ossuary.data.HearthStatus
 import io.lldab.ossuary.domain.Finish
 import io.lldab.ossuary.domain.ListView
 import androidx.compose.ui.graphics.Color
+import io.lldab.ossuary.ui.settings.digitalLabel
 import io.lldab.ossuary.ui.theme.OnBackground
 import io.lldab.ossuary.ui.theme.OnSurfaceMuted
 import io.lldab.ossuary.ui.theme.OnViolet
@@ -52,5 +53,10 @@ class CommonTest {
         // a dimmer violet block, the text still the normal dark onPrimary
         assertEquals(Violet.copy(alpha = 0.75f) to OnViolet, toggleColors(selected = true, enabled = false))
         assertEquals(Color.Transparent to OnSurfaceMuted.copy(alpha = 0.5f), toggleColors(selected = false, enabled = false))
+    }
+
+    @Test fun digitalLabel() {
+        assertEquals("digital printings: off", digitalLabel(false))
+        assertEquals("digital printings: on", digitalLabel(true))
     }
 }
