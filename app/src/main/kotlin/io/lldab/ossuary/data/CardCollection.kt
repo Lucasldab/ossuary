@@ -274,6 +274,13 @@ class CardCollection(
         return uuid
     }
 
+    /** Put back a Deck [deleteDeck] removed: the same uuid, name, source and Location, through the outbox. */
+    suspend fun restoreDeck(d: Deck) {
+        val cards = if (d.archidektId == null) d.cards.map { DeckLine(it.name, it.quantity, it.board) } else emptyList()
+        val spec = DeckSpec(d.uuid, d.name.trim().ifEmpty { null }, d.source, d.location, d.basicLands, cards)
+        enqueue(listOf(Command.AddDeck(newId(), spec)), null, "New Deck ${d.name}")
+    }
+
     /** Read an Archidekt Deck again (hearth refuses a pasted one). */
     suspend fun refreshDeck(deck: String) = enqueue(listOf(Command.RefreshDeck(newId(), deck)), null, "Refresh ${deckName(deck)}")
 
