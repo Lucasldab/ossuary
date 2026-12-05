@@ -2,8 +2,7 @@ package io.lldab.ossuary.ui.picker
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -12,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import io.lldab.ossuary.ui.SlimField
 import io.lldab.ossuary.ui.tappable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -31,10 +31,9 @@ fun searchNames(names: List<String>, query: String, limit: Int = 20): List<Strin
 fun NameSearchField(names: List<String>, onPick: (String) -> Unit, modifier: Modifier = Modifier, emphasised: Boolean = false) {
     var query by remember { mutableStateOf("") }
     Column(modifier) {
-        OutlinedTextField(
-            query, { query = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text(if (emphasised) "Can't read it? Search by name" else "Search by name") },
-            textStyle = MaterialTheme.typography.bodyMedium.copy(color = if (emphasised) Violet else MaterialTheme.colorScheme.onSurface),
+        SlimField(
+            query, { query = it }, if (emphasised) "Can't read it? Search by name" else "Search by name",
+            Modifier.fillMaxWidth(), textColor = if (emphasised) Violet else Color.Unspecified,
         )
         // Filtering 30k names on the main thread for every keystroke, while the camera
         // analysis kept the other cores busy, dropped and misplaced typed letters on the

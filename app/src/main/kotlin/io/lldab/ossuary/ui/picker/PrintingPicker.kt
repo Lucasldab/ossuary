@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -34,6 +33,8 @@ import io.lldab.ossuary.domain.Printing
 import io.lldab.ossuary.domain.Rates
 import io.lldab.ossuary.ui.Amount
 import io.lldab.ossuary.ui.CardImage
+import io.lldab.ossuary.ui.OneLine
+import io.lldab.ossuary.ui.SlimField
 import io.lldab.ossuary.ui.tappable
 import io.lldab.ossuary.ui.theme.OnSurfaceMuted
 import io.lldab.ossuary.ui.theme.Violet
@@ -77,8 +78,8 @@ fun PrintingPicker(
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(chosenName ?: "Name this Card", style = MaterialTheme.typography.titleMedium)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    OneLine(chosenName ?: "Name this Card", Modifier.weight(1f), MaterialTheme.typography.titleMedium)
                     TextButton(onClick = onDismiss) { Text("Close") }
                 }
                 val n = chosenName
@@ -86,8 +87,7 @@ fun PrintingPicker(
                     NameSearchField(names, onPick = { chosenName = it })
                     return@Column
                 }
-                OutlinedTextField(filter, { filter = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("Set code") })
+                SlimField(filter, { filter = it }, "Set code", Modifier.fillMaxWidth())
                 when (val l = load) {
                     Load.Loading -> Text("Asking hearth…", color = OnSurfaceMuted)
                     is Load.Failed -> Text(l.why, color = MaterialTheme.colorScheme.error)

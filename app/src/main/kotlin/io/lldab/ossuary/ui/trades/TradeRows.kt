@@ -74,24 +74,34 @@ fun canUndo(t: CompletedTrade, state: CollectionState, now: String): Boolean {
     return t.side(Side.GET).all { tc -> state.card(tc.card)?.let { it.goneAt == null && it.uuid !in taken } == true }
 }
 
-/** "Dross Harvester · MH3 #250 · foil · LP". */
-fun cardLine(c: Card): String = listOfNotNull(
-    c.name ?: "Unidentified Card",
+private fun cardMetaParts(c: Card): List<String> = listOfNotNull(
     c.set?.let { "${it.uppercase()} #${c.number}" },
     c.finish.takeIf { it != Finish.NONFOIL }?.label,
     c.condition.name,
     c.lang.uppercase().takeIf { c.lang != "en" },
-).joinToString(" · ")
+)
+
+/** "Dross Harvester · MH3 #250 · foil · LP". */
+fun cardLine(c: Card): String = (listOf(c.name ?: "Unidentified Card") + cardMetaParts(c)).joinToString(" · ")
+
+/** "MH3 #250 · foil · LP": [cardLine] without the name. */
+fun cardMeta(c: Card): String = cardMetaParts(c).joinToString(" · ")
 
 /** The line's text as the Get side shows it, like [cardLine] for the Give side. */
-fun getLineText(e: GetEntry): String = listOfNotNull(
-    "${e.quantity}× ${e.draft.printing?.name ?: e.draft.name}",
+fun getLineText(e: GetEntry): String = (listOf(getTitle(e)) + getMetaParts(e)).joinToString(" · ")
+
+/** "2× Dross Harvester". */
+fun getTitle(e: GetEntry): String = "${e.quantity}× ${e.draft.printing?.name ?: e.draft.name}"
+
+private fun getMetaParts(e: GetEntry): List<String> = listOfNotNull(
     e.draft.printing?.let { "${it.set.uppercase()} #${it.number}" },
     e.draft.finish.takeIf { it != Finish.NONFOIL }?.label,
     e.draft.condition.name,
     e.draft.lang.uppercase().takeIf { e.draft.lang != "en" },
     "Unconfirmed".takeIf { e.draft.status != Status.CONFIRMED },
-).joinToString(" · ")
+)
+
+fun getMeta(e: GetEntry): String = getMetaParts(e).joinToString(" · ")
 
 /** "Trade binder" or "Trade binder, Deck box": the Locations of [cards], in the order they first appear. */
 fun locationNames(cards: List<Card>, state: CollectionState): String =

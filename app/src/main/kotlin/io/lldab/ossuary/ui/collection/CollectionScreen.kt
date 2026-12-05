@@ -17,7 +17,13 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -40,6 +46,11 @@ import io.lldab.ossuary.domain.readId
 import io.lldab.ossuary.domain.toggleId
 import io.lldab.ossuary.domain.writeId
 import io.lldab.ossuary.ui.Amount
+import io.lldab.ossuary.ui.CardRow
+import io.lldab.ossuary.ui.MenuChip
+import io.lldab.ossuary.ui.OneLine
+import io.lldab.ossuary.ui.SlimField
+import io.lldab.ossuary.ui.theme.Violet
 import io.lldab.ossuary.ui.LocationMenu
 import io.lldab.ossuary.ui.counted
 import io.lldab.ossuary.ui.NewLocationDialog
@@ -48,7 +59,7 @@ import io.lldab.ossuary.ui.theme.OnSurfaceMuted
 import kotlinx.coroutines.launch
 
 @Composable
-fun CollectionScreen(container: AppContainer) {
+fun CollectionScreen(container: AppContainer, onOpenSettings: () -> Unit = {}) {
     val state by container.state.collectAsState()
     val scope = rememberCoroutineScope()
     var query by rememberSaveable { mutableStateOf("") }
@@ -68,7 +79,7 @@ fun CollectionScreen(container: AppContainer) {
     if (open != null) {
         BackHandler { openUuid = null }
         Column(Modifier.fillMaxSize()) {
-            TextButton(onClick = { openUuid = null }) { Text("← ${groupLabel(open)}") }
+            TextButton(onClick = { openUuid = null }) { OneLine("← ${groupLabel(open)}") }
             LazyColumn {
                 items(open.cards, key = { it.uuid }) { c ->
                     CardDetail(container, c, onFits = { q -> query = q; location = null; openUuid = null })
@@ -82,19 +93,22 @@ fun CollectionScreen(container: AppContainer) {
     Column(Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
         val shown = rows.flatMap { it.cards }
         val total = Money.total(shown)
-        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            Column {
-                Amount(Money.totalText(total, state.rates), style = MaterialTheme.typography.titleLarge)
-                Text(listOfNotNull(counted(shown.size, "Card"), waiting?.let { counted(it, "Card") + " waiting for colours" },
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Amount(Money.totalText(total, state.rates), Modifier.alignByBaseline(), MaterialTheme.typography.titleMedium, softWrap = false, maxLines = 1)
+            OneLine(
+                listOfNotNull("", counted(shown.size, "Card"), waiting?.let { counted(it, "Card") + " waiting for colours" },
                     state.rates?.let { Money.rateNote(it) }).joinToString(" · "),
-                    style = MaterialTheme.typography.labelSmall, color = OnSurfaceMuted)
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                LocationMenu(state.locations, location, onSelect = { location = it }, allowAll = true, onNew = { newLocation = true })
-                SortMenu(sort) { sort = it }
-            }
+                Modifier.weight(1f).alignByBaseline(), MaterialTheme.typography.labelSmall, OnSurfaceMuted,
+            )
+            IconButton(onClick = onOpenSettings, Modifier.size(36.dp)) { Icon(Icons.Filled.Settings, contentDescription = "Settings") }
         }
-        OutlinedTextField(query, { query = it }, singleLine = true, modifier = Modifier.fillMaxWidth(), placeholder = { Text("Search: name, t:creature, id<=ub, s:spm") })
+        // More menu chips (a Decks chip later) go at the end of this row.
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            LocationMenu(state.locations, location, onSelect = { location = it }, allowAll = true, onNew = { newLocation = true })
+            SortMenu(sort) { sort = it }
+        }
+        SlimField(query, { query = it }, "Search: name, t:, id<=, s:", Modifier.fillMaxWidth().padding(top = 6.dp))
         unknownText(search)?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = OnSurfaceMuted) }
         val choice = readId(query)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -102,20 +116,22 @@ fun CollectionScreen(container: AppContainer) {
             for (letter in "WUBRGC") FilterChip(
                 selected = choice?.letters?.contains(letter) == true,
                 onClick = { query = writeId(query, toggleId(choice, letter, idMode)) },
-                label = { Text(letter.toString()) },
+                label = { Text(letter.toString(), style = MaterialTheme.typography.labelMedium) },
+                modifier = Modifier.height(32.dp),
             )
             TextButton(onClick = {
                 if (choice != null) query = writeId(query, choice.copy(mode = choice.mode.next())) else idMode = idMode.next()
-            }) { Text((choice?.mode ?: idMode).label) }
+            }, Modifier.height(32.dp), contentPadding = PaddingValues(horizontal = 8.dp)) {
+                OneLine((choice?.mode ?: idMode).label, style = MaterialTheme.typography.labelMedium, color = Violet)
+            }
         }
         if (rows.isEmpty()) Text(if (query.isBlank()) "No Cards here yet." else "No Cards match.", Modifier.padding(12.dp), color = OnSurfaceMuted)
         LazyColumn {
             items(rows, key = { it.key }) { g ->
-                Row(Modifier.tappable { openUuid = g.first.uuid }, horizontalArrangement = Arrangement.SpaceBetween) {
-                    val inTrade = g.cards.count { state.tradeGiving(it.uuid) != null }
-                    Text(groupLabel(g) + if (inTrade > 0) " · $inTrade in trade" else "", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                    Amount(Money.totalText(g.total, state.rates), style = MaterialTheme.typography.bodySmall)
-                }
+                val inTrade = g.cards.count { state.tradeGiving(it.uuid) != null }
+                val price = Money.totalParts(g.total, state.rates)
+                CardRow(groupTitle(g), groupMeta(g) + if (inTrade > 0) " · $inTrade in trade" else "", price.eur, price.sek,
+                    Modifier.tappable { openUuid = g.first.uuid })
             }
         }
     }
@@ -132,7 +148,7 @@ fun CollectionScreen(container: AppContainer) {
 private fun SortMenu(sort: Sort, onSelect: (Sort) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        TextButton(onClick = { open = true }) { Text("${sort.label} ▾") }
+        MenuChip("${sort.label} ▾") { open = true }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             for (s in Sort.entries) DropdownMenuItem(text = { Text(s.label) }, onClick = { open = false; onSelect(s) })
         }

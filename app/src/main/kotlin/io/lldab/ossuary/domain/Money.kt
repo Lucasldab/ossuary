@@ -32,6 +32,17 @@ object Money {
 
     fun both(eur: Double, rates: Rates?): String = if (rates == null) eur(eur) else "${eur(eur)} · ${sek(eur, rates)}"
 
+    /** The EUR and SEK halves of an amount, for rows that show them apart: "≈€2.12" and "24 kr" (null without rates). */
+    data class Parts(val eur: String, val sek: String?)
+
+    fun parts(eur: Double, approx: Boolean, rates: Rates?): Parts =
+        Parts((if (approx) "≈" else "") + eur(eur), rates?.let { sek(eur, it) })
+
+    fun totalParts(t: Total, rates: Rates?): Parts = parts(t.eur, t.approx, rates)
+
+    /** "no price" goes in the EUR slot. */
+    fun noPrice(): Parts = Parts("no price", null)
+
     fun cardPrice(c: Card, rates: Rates?): String =
         c.priceEur?.let { (if (c.priceApprox) "≈" else "") + both(it, rates) } ?: "no price"
 

@@ -3,18 +3,13 @@ package io.lldab.ossuary
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -42,7 +37,6 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch { container.collection.sync() }
     }
 
-    @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
@@ -54,15 +48,7 @@ class MainActivity : ComponentActivity() {
                 val route = current?.destination?.route
                 Scaffold(
                     topBar = {
-                        Column {
-                            TopAppBar(
-                                title = { Text("Ossuary") },
-                                actions = {
-                                    IconButton(onClick = { nav.navigate("settings") { launchSingleTop = true } }) {
-                                        Icon(Icons.Filled.Settings, contentDescription = "Settings")
-                                    }
-                                },
-                            )
+                        Box(Modifier.statusBarsPadding()) {
                             HearthBanner(state, onOpenSettings = { nav.navigate("settings") { launchSingleTop = true } })
                         }
                     },
@@ -72,7 +58,13 @@ class MainActivity : ComponentActivity() {
                                 val shown = if (r == "review" && reviewCount(state) > 0) "$label ${reviewCount(state)}" else label
                                 NavigationBarItem(
                                     selected = route == r || (r == "trades" && route?.startsWith("trade/") == true),
-                                    onClick = { nav.navigate(r) { launchSingleTop = true; popUpTo("scan") } },
+                                    onClick = {
+                                        nav.navigate(r) {
+                                            launchSingleTop = true
+                                            restoreState = true
+                                            popUpTo("scan") { saveState = true }
+                                        }
+                                    },
                                     icon = {},
                                     label = { Text(shown) },
                                 )
@@ -82,7 +74,9 @@ class MainActivity : ComponentActivity() {
                 ) { pad ->
                     NavHost(nav, startDestination = "scan", modifier = Modifier.padding(pad)) {
                         composable("scan") { io.lldab.ossuary.ui.scan.ScanScreen(container) }
-                        composable("collection") { io.lldab.ossuary.ui.collection.CollectionScreen(container) }
+                        composable("collection") {
+                            io.lldab.ossuary.ui.collection.CollectionScreen(container, onOpenSettings = { nav.navigate("settings") { launchSingleTop = true } })
+                        }
                         composable("trades") { io.lldab.ossuary.ui.trades.TradesScreen(container, onOpen = { nav.navigate("trade/$it") }) }
                         composable("trade/{uuid}") { entry ->
                             io.lldab.ossuary.ui.trades.TradeScreen(

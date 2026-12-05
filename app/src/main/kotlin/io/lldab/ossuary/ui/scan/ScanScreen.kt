@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -22,7 +23,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
@@ -56,6 +56,9 @@ import io.lldab.ossuary.ui.CardImage
 import io.lldab.ossuary.ui.ChoiceRow
 import io.lldab.ossuary.ui.LocationMenu
 import io.lldab.ossuary.ui.NewLocationDialog
+import io.lldab.ossuary.ui.OneLine
+import io.lldab.ossuary.ui.SlimField
+import io.lldab.ossuary.ui.Stepper
 import io.lldab.ossuary.ui.picker.NameSearchField
 import io.lldab.ossuary.ui.picker.PrintingPicker
 import io.lldab.ossuary.ui.theme.Background
@@ -174,7 +177,7 @@ fun ScanScreen(container: AppContainer) {
         }
         Column(Modifier.fillMaxWidth().background(Background.copy(alpha = 0.85f)).padding(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("New Cards go to", style = MaterialTheme.typography.labelMedium)
+                OneLine("New Cards go to", style = MaterialTheme.typography.labelMedium)
                 LocationMenu(state.locations, state.defaultLocation, onSelect = { uuid ->
                     uuid?.let { scope.launch { container.collection.setDefaultLocation(it) } }
                 }, allowAll = false, onNew = { newLocation = true })
@@ -186,12 +189,12 @@ fun ScanScreen(container: AppContainer) {
                         scope.launch { container.collection.setScanTrade(if (on) openTrades.first().uuid else null) }
                     })
                     if (state.scanTrade == null) {
-                        Text("Scans go to the Collection", style = MaterialTheme.typography.labelMedium)
+                        OneLine("Scans go to the Collection", style = MaterialTheme.typography.labelMedium)
                     } else {
-                        Text("Scans go to the Get side of", style = MaterialTheme.typography.labelMedium)
+                        OneLine("Scans go to the Get side of", style = MaterialTheme.typography.labelMedium)
                         var open by remember { mutableStateOf(false) }
                         Box {
-                            TextButton(onClick = { open = true }) { Text("${state.draft(state.scanTrade!!)?.label ?: "a Trade"} ▾") }
+                            TextButton(onClick = { open = true }) { OneLine("${state.draft(state.scanTrade!!)?.label ?: "a Trade"} ▾") }
                             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                                 for (t in openTrades) DropdownMenuItem(text = { Text(t.label) }, onClick = {
                                     open = false
@@ -237,7 +240,7 @@ fun ScanScreen(container: AppContainer) {
                         },
                         style = MaterialTheme.typography.bodySmall, color = OnSurfaceMuted,
                     )
-                    Amount(s.price(state.rates)?.let { (if (it.approx) "≈" else "") + Money.both(it.eur, state.rates) } ?: "no price")
+                    Amount(s.price(state.rates)?.let { (if (it.approx) "≈" else "") + Money.both(it.eur, state.rates) } ?: "no price", softWrap = false)
                     if (s.lang != "en") Text("EN price", style = MaterialTheme.typography.labelSmall, color = OnSurfaceMuted)
                 }
             }
@@ -246,12 +249,9 @@ fun ScanScreen(container: AppContainer) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 // only a known code reaches the sheet: hearth refuses an empty one
                 var langText by remember(s.name) { mutableStateOf(s.lang) }
-                OutlinedTextField(langText, { v -> val t = v.take(3); langText = t; sheet = sheet?.withLang(t) }, singleLine = true,
-                    isError = langText.trim().lowercase() !in Corners.LANG_CODES,
-                    label = { Text("Language") }, modifier = Modifier.size(width = 110.dp, height = 64.dp))
-                TextButton(onClick = { sheet = s.withQuantity(s.quantity - 1) }) { Text("−") }
-                Text("${s.quantity}", style = MaterialTheme.typography.titleMedium)
-                TextButton(onClick = { sheet = s.withQuantity(s.quantity + 1) }) { Text("+") }
+                SlimField(langText, { v -> val t = v.take(3); langText = t; sheet = sheet?.withLang(t) }, "Lang",
+                    Modifier.width(64.dp), isError = langText.trim().lowercase() !in Corners.LANG_CODES)
+                Stepper(s.quantity, onMinus = { sheet = s.withQuantity(s.quantity - 1) }, onPlus = { sheet = s.withQuantity(s.quantity + 1) })
             }
             val location = state.defaultLocation
             if (location == null && state.scanTrade == null) Text("Sync with hearth first: there is no Location yet.", color = MaterialTheme.colorScheme.error)

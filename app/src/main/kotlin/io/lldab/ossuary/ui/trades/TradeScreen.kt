@@ -17,7 +17,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -45,6 +44,9 @@ import io.lldab.ossuary.domain.label
 import io.lldab.ossuary.domain.sideText
 import io.lldab.ossuary.domain.totals
 import io.lldab.ossuary.ui.Amount
+import io.lldab.ossuary.ui.CardRow
+import io.lldab.ossuary.ui.OneLine
+import io.lldab.ossuary.ui.SlimField
 import io.lldab.ossuary.ui.counted
 import io.lldab.ossuary.ui.tappable
 import io.lldab.ossuary.ui.theme.Bone
@@ -67,7 +69,7 @@ fun TradeScreen(container: AppContainer, uuid: String, onScan: () -> Unit, onBac
         draft != null -> OpenView(container, state, draft, onScan, onBack)
         seen -> LaunchedEffect(uuid) { onBack() }
         else -> Column(Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
-            TextButton(onClick = onBack) { Text("← Trades") }
+            TextButton(onClick = onBack) { OneLine("← Trades") }
             Text("Opening the Trade…", color = OnSurfaceMuted)
         }
     }
@@ -75,19 +77,19 @@ fun TradeScreen(container: AppContainer, uuid: String, onScan: () -> Unit, onBac
 
 @Composable
 private fun SideHeader(title: String, side: SideTotal, rates: io.lldab.ossuary.domain.Rates?) {
-    Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text("$title · ${counted(side.count, "Card")}", style = MaterialTheme.typography.titleSmall)
-        Amount(sideText(side, rates), style = MaterialTheme.typography.bodyMedium)
+    Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        OneLine("$title · ${counted(side.count, "Card")}", Modifier.weight(1f), MaterialTheme.typography.titleSmall)
+        Amount(sideText(side, rates), Modifier.padding(start = 8.dp), MaterialTheme.typography.bodyMedium, softWrap = false, maxLines = 1)
     }
 }
 
 @Composable
 private fun CashField(sek: Long, enabled: Boolean, onChange: (Long) -> Unit) {
     var text by remember { mutableStateOf(if (sek == 0L) "" else sek.toString()) }
-    OutlinedTextField(
+    SlimField(
         text, { v -> val digits = v.filter(Char::isDigit).take(7); text = digits; onChange(digits.toLongOrNull() ?: 0L) },
-        label = { Text("Cash, kr") }, singleLine = true, enabled = enabled,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.width(130.dp),
+        "+ kr", Modifier.width(110.dp), enabled = enabled,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
     )
 }
 
@@ -101,51 +103,57 @@ private fun OpenView(container: AppContainer, state: CollectionState, d: TradeDr
     fun edit(change: (TradeDraft) -> TradeDraft) { scope.launch { container.collection.editTrade(d.uuid, change) } }
 
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        item { TextButton(onClick = onBack) { Text("← Trades") } }
+        item { TextButton(onClick = onBack) { OneLine("← Trades") } }
         d.refusal?.let { item { Text("hearth refused it: $it", color = MaterialTheme.colorScheme.error) } }
         if (!d.open) item { Text("Waiting for hearth", color = OnSurfaceMuted) }
         item {
             var name by remember(d.uuid) { mutableStateOf(d.name) }
-            OutlinedTextField(name, { name = it; edit { t -> t.copy(name = it) } }, singleLine = true, enabled = d.open,
-                label = { Text("Name") }, modifier = Modifier.fillMaxWidth())
-        }
-        item {
             var note by remember(d.uuid) { mutableStateOf(d.note) }
-            OutlinedTextField(note, { note = it; edit { t -> t.copy(note = it) } }, enabled = d.open,
-                label = { Text("Note") }, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp))
+            var showNote by remember(d.uuid) { mutableStateOf(d.note.isNotEmpty()) }
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    SlimField(name, { name = it; edit { t -> t.copy(name = it) } }, "Trade name", Modifier.weight(1f), enabled = d.open)
+                    if (!showNote && note.isEmpty()) TextButton(enabled = d.open, onClick = { showNote = true }) { OneLine("+ note") }
+                }
+                if (showNote || note.isNotEmpty()) {
+                    SlimField(note, { note = it; edit { t -> t.copy(note = it) } }, "Note", Modifier.fillMaxWidth(),
+                        singleLine = false, maxLines = 3, enabled = d.open)
+                }
+            }
         }
         item { SideHeader("Give side", totals.give, state.rates) }
         items(giveRows(d, state), key = { it.key }) { row ->
             val first = row.cards.firstOrNull()
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(first?.let { "${row.cards.size}× " + cardLine(it) } ?: "A Card no longer in the Collection",
-                    Modifier.weight(1f).then(if (d.open && first != null) Modifier.clickable { sheet = "give:${row.key}" } else Modifier),
-                    style = MaterialTheme.typography.bodySmall)
-                Amount(if (first != null) Money.totalText(Money.total(row.cards), state.rates) else "no price", style = MaterialTheme.typography.bodySmall)
-                if (d.open) TextButton(onClick = {
-                    edit { t -> row.missing?.let { t.withoutGive(it) } ?: row.cards.fold(t) { acc, c -> acc.withoutGive(c.uuid) } }
-                }) { Text("×") }
-            }
+            val price = if (first != null) Money.totalParts(Money.total(row.cards), state.rates) else Money.noPrice()
+            CardRow(
+                title = first?.let { "${row.cards.size}× ${it.name ?: "Unidentified Card"}" } ?: "A Card no longer in the Collection",
+                meta = first?.let(::cardMeta).orEmpty(), eur = price.eur, sek = price.sek,
+                modifier = if (d.open && first != null) Modifier.clickable { sheet = "give:${row.key}" } else Modifier,
+                trailing = if (d.open) ({
+                    TextButton(onClick = {
+                        edit { t -> row.missing?.let { t.withoutGive(it) } ?: row.cards.fold(t) { acc, c -> acc.withoutGive(c.uuid) } }
+                    }) { Text("×") }
+                }) else null,
+            )
         }
         item {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(enabled = d.open, onClick = { picking = true }) { Text("Add from Collection") }
+                OutlinedButton(enabled = d.open, onClick = { picking = true }, modifier = Modifier.weight(1f)) { OneLine("Add from Collection") }
                 CashField(d.giveCashSek, d.open) { v -> edit { it.withCash(Side.GIVE, v) } }
             }
         }
         item { SideHeader("Get side", totals.get, state.rates) }
         items(d.get, key = { it.id }) { e ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(getLineText(e), Modifier.weight(1f).then(if (d.open) Modifier.clickable { sheet = "get:${e.id}" } else Modifier),
-                    style = MaterialTheme.typography.bodySmall)
-                Amount(e.price(state.rates)?.let { (if (it.approx) "≈" else "") + Money.both(it.eur * e.quantity, state.rates) } ?: "no price",
-                    style = MaterialTheme.typography.bodySmall)
-                if (d.open) TextButton(onClick = { edit { it.withoutGet(e.id) } }) { Text("×") }
-            }
+            val price = e.price(state.rates)?.let { Money.parts(it.eur * e.quantity, it.approx, state.rates) } ?: Money.noPrice()
+            CardRow(
+                title = getTitle(e), meta = getMeta(e), eur = price.eur, sek = price.sek,
+                modifier = if (d.open) Modifier.clickable { sheet = "get:${e.id}" } else Modifier,
+                trailing = if (d.open) ({ TextButton(onClick = { edit { it.withoutGet(e.id) } }) { Text("×") } }) else null,
+            )
         }
         item {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(enabled = d.open, onClick = { scope.launch { container.collection.setScanTrade(d.uuid); onScan() } }) { Text("Scan Get side") }
+                OutlinedButton(enabled = d.open, onClick = { scope.launch { container.collection.setScanTrade(d.uuid); onScan() } }, modifier = Modifier.weight(1f)) { OneLine("Scan Get side") }
                 CashField(d.getCashSek, d.open) { v -> edit { it.withCash(Side.GET, v) } }
             }
         }
@@ -201,15 +209,13 @@ private fun GivePicker(state: CollectionState, trade: String, onPick: (String) -
         title = { Text("Give side: pick a Card") },
         text = {
             androidx.compose.foundation.layout.Column {
-                OutlinedTextField(query, { query = it }, singleLine = true, placeholder = { Text("Search by name") }, modifier = Modifier.fillMaxWidth())
+                SlimField(query, { query = it }, "Search by name", Modifier.fillMaxWidth())
                 val rows = givable(state, query)
                 if (rows.isEmpty()) Text("No free Card matches.", Modifier.padding(8.dp), color = OnSurfaceMuted)
                 LazyColumn(Modifier.heightIn(max = 360.dp)) {
                     items(rows, key = { it.uuid }) { c ->
-                        Row(Modifier.tappable { onPick(c.uuid) }) {
-                            Text(cardLine(c), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                            Amount(Money.cardPrice(c, state.rates), style = MaterialTheme.typography.bodySmall)
-                        }
+                        val price = c.priceEur?.let { Money.parts(it, c.priceApprox, state.rates) } ?: Money.noPrice()
+                        CardRow(c.name ?: "Unidentified Card", cardMeta(c), price.eur, price.sek, Modifier.tappable { onPick(c.uuid) })
                     }
                 }
             }
@@ -225,7 +231,7 @@ private fun CompletedView(container: AppContainer, state: CollectionState, t: Co
     var ask by remember { mutableStateOf<Ask?>(null) }
     val totals = t.totals(state.rates, state.cards)
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        item { TextButton(onClick = onBack) { Text("← Trades") } }
+        item { TextButton(onClick = onBack) { OneLine("← Trades") } }
         item { Text(t.label, style = MaterialTheme.typography.titleMedium) }
         item {
             Text("completed ${Money.day(t.completedAt)}" + if (t.pending) " · waiting for hearth" else "",
@@ -235,11 +241,10 @@ private fun CompletedView(container: AppContainer, state: CollectionState, t: Co
         for ((side, title) in listOf(Side.GIVE to "Give side", Side.GET to "Get side")) {
             item { SideHeader(title, if (side == Side.GIVE) totals.give else totals.get, state.rates) }
             items(t.side(side), key = { "${side.name}-${it.card}" }) { tc ->
-                Row {
-                    Text(state.card(tc.card)?.let(::cardLine) ?: "A Card no longer in the Collection", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                    Amount(tc.valueEur?.let { (if (tc.valueApprox) "≈" else "") + Money.both(it, state.rates) } ?: "no price",
-                        style = MaterialTheme.typography.bodySmall)
-                }
+                val card = state.card(tc.card)
+                val price = tc.valueEur?.let { Money.parts(it, tc.valueApprox, state.rates) } ?: Money.noPrice()
+                CardRow(card?.let { it.name ?: "Unidentified Card" } ?: "A Card no longer in the Collection",
+                    card?.let(::cardMeta).orEmpty(), price.eur, price.sek)
             }
         }
         item {
