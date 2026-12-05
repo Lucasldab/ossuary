@@ -257,8 +257,9 @@ private fun CompletedView(container: AppContainer, state: CollectionState, t: Co
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         item { TextButton(onClick = onBack) { OneLine("← Trades") } }
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                OneLine(t.label, Modifier.weight(1f), MaterialTheme.typography.titleMedium)
+            // the name wraps as in v0.5; the chip sits at its first line
+            Row(verticalAlignment = Alignment.Top) {
+                Text(t.label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                 ViewMenu(view) { v -> scope.launch { container.settingsStore.setView(ListKind.TRADES, v) } }
             }
         }
