@@ -97,6 +97,7 @@ class FakeHearth : Hearth {
             is Command.Gone -> cards.computeIfPresent(c.card) { _, card -> card.copy(goneAt = "2026-12-06T09:00:00") }
             is Command.Discard -> cards.remove(c.card)
             is Command.AddLocation -> locations += c.location
+            is Command.CompleteTrade, is Command.UndoTrade -> Unit // the fake does not model Trades
         }
     }
 

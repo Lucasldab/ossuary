@@ -2,6 +2,7 @@ package io.lldab.ossuary.data
 
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import io.lldab.ossuary.domain.CardDraft
 import io.lldab.ossuary.domain.Condition
 import io.lldab.ossuary.domain.Finish
 import io.lldab.ossuary.domain.Prices

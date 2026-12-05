@@ -42,6 +42,7 @@ fun overlay(snapshot: Snapshot, pending: List<Pending>): View {
             is Command.Gone -> cards.change(c.card) { it.copy(goneAt = p.at) }
             is Command.Discard -> cards.remove(c.card)
             is Command.AddLocation -> if (locations.none { it.uuid == c.location.uuid }) locations += c.location
+            is Command.CompleteTrade, is Command.UndoTrade -> Unit // Task 5
         }
     }
     return View(cards.values.toList(), locations)

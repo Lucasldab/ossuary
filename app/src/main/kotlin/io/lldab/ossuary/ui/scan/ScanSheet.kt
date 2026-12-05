@@ -1,7 +1,7 @@
 package io.lldab.ossuary.ui.scan
 
-import io.lldab.ossuary.data.CardDraft
 import io.lldab.ossuary.data.Lookup
+import io.lldab.ossuary.domain.CardDraft
 import io.lldab.ossuary.domain.Condition
 import io.lldab.ossuary.domain.Finish
 import io.lldab.ossuary.domain.Money

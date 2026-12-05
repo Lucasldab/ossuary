@@ -61,4 +61,41 @@ class CommandsTest {
         assertEquals(true, p.hasFace("explore the vastlands"))
         assertEquals(false, p.hasFace("Opt"))
     }
+
+    @Test fun completeTradeMatchesHearthsShape() {
+        val n = NewCard("n1", "Opt", Status.UNCONFIRMED, Finish.NONFOIL, Condition.NM, "en", "loc-1", scryfallId = "s9")
+        val c: Command = Command.CompleteTrade("k1", TradeSpec(uuid = "t1", name = "Erik", give = listOf("c1"), get = listOf(n), getCashSek = 50))
+        val json = OssuaryJson.encodeToString(Command.serializer(), c)
+        assertEquals(
+            """{"type":"complete_trade","id":"k1","trade":{"uuid":"t1","name":"Erik","give_cash_sek":0,"get_cash_sek":50,""" +
+                """"give":["c1"],"get":[{"uuid":"n1","name":"Opt","status":"unconfirmed","finish":"nonfoil","condition":"NM",""" +
+                """"lang":"en","location":"loc-1","scryfall_id":"s9"}]}}""",
+            json,
+        )
+        assertEquals(c, OssuaryJson.decodeFromString(Command.serializer(), json))
+        assertNull(c.cardUuid)
+    }
+
+    @Test fun undoTradeMatchesHearthsShape() {
+        val c: Command = Command.UndoTrade("k2", "t1")
+        assertEquals("""{"type":"undo_trade","id":"k2","trade":"t1"}""", OssuaryJson.encodeToString(Command.serializer(), c))
+        assertNull(c.cardUuid)
+    }
+
+    @Test fun aSnapshotCarriesCompletedTrades() {
+        val json = """{"cards":[],"locations":[],"rates":null,"scan_location":null,"trades":[{"uuid":"t1","name":null,
+            "note":null,"give_cash_sek":0,"get_cash_sek":50,"completed_at":"2026-12-05T16:02:11","cards":[
+            {"card":"c1","side":"give","value_eur":0.5,"value_approx":false},{"card":"n1","side":"get","value_eur":null,"value_approx":false}]}]}"""
+        val t = OssuaryJson.decodeFromString(Snapshot.serializer(), json).trades.single()
+        assertEquals(50L, t.getCashSek)
+        assertEquals(listOf("c1"), t.side(Side.GIVE).map { it.card })
+        assertNull(t.side(Side.GET).single().valueEur)
+        assertFalse(t.pending)
+    }
+
+    @Test fun aCardDraftSurvivesJson() {
+        val p = Printing("s1", "Dross Harvester", "mh3", "Modern Horizons 3", "250", prices = Prices(eur = "1.36"))
+        val d = CardDraft("Dross Harvester", p, Status.CONFIRMED, Finish.FOIL, Condition.LP, "en", "loc-1")
+        assertEquals(d, OssuaryJson.decodeFromString(CardDraft.serializer(), OssuaryJson.encodeToString(CardDraft.serializer(), d)))
+    }
 }

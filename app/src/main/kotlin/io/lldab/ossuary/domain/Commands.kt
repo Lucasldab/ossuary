@@ -27,6 +27,18 @@ data class NewCard(
     val number: String? = null,
 )
 
+/** A completed Trade as the phone sends it: the Give side by Card uuid, the Get side as new Cards (ledger._complete_trade). */
+@Serializable
+data class TradeSpec(
+    val uuid: String,
+    val name: String? = null,
+    val note: String? = null,
+    @SerialName("give_cash_sek") val giveCashSek: Long = 0,
+    @SerialName("get_cash_sek") val getCashSek: Long = 0,
+    val give: List<String> = emptyList(),
+    val get: List<NewCard> = emptyList(),
+)
+
 /** One change, with its own id: hearth applies an id at most once (spec D6). */
 @Serializable
 sealed interface Command {
@@ -55,9 +67,15 @@ sealed interface Command {
 
     @Serializable @SerialName("add_location")
     data class AddLocation(override val id: String, val location: Location) : Command
+
+    @Serializable @SerialName("complete_trade")
+    data class CompleteTrade(override val id: String, val trade: TradeSpec) : Command
+
+    @Serializable @SerialName("undo_trade")
+    data class UndoTrade(override val id: String, val trade: String) : Command
 }
 
-/** The Card a command is about, or null for a Location command. */
+/** The Card a command is about, or null for a Location or Trade command. */
 val Command.cardUuid: String?
     get() = when (this) {
         is Command.Add -> card.uuid
@@ -67,7 +85,7 @@ val Command.cardUuid: String?
         is Command.Move -> card
         is Command.Gone -> card
         is Command.Discard -> card
-        is Command.AddLocation -> null
+        is Command.AddLocation, is Command.CompleteTrade, is Command.UndoTrade -> null
     }
 
 /** hearth's answer to one command: applied | duplicate | refused (with reason) | retry. */

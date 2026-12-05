@@ -2,6 +2,7 @@ package io.lldab.ossuary.data
 
 import androidx.room.withTransaction
 import io.lldab.ossuary.domain.Card
+import io.lldab.ossuary.domain.CardDraft
 import io.lldab.ossuary.domain.Command
 import io.lldab.ossuary.domain.CommandResult
 import io.lldab.ossuary.domain.Condition
@@ -53,30 +54,6 @@ data class CollectionState(
 
 /** For a scanned Card name: the Suggested printing when hearth's agrees with the name, else the default Printing. Both null offline. */
 data class Lookup(val suggested: Printing?, val default: Printing?)
-
-/** A Card about to be added. Confirmed only with a Printing someone chose (D7). */
-data class CardDraft(
-    val name: String,
-    val printing: Printing?,
-    val status: Status,
-    val finish: Finish,
-    val condition: Condition,
-    val lang: String,
-    val location: String,
-    val suggestedSet: String? = null,
-    val suggestedNumber: String? = null,
-) {
-    init {
-        require(status != Status.CONFIRMED || printing != null) { "a Confirmed Card needs a Printing" }
-        require(status != Status.UNIDENTIFIED) { "the phone always knows the Card name" }
-    }
-
-    fun toNewCard(uuid: String) = NewCard(
-        uuid = uuid, name = printing?.name ?: name, status = status, finish = finish, condition = condition,
-        lang = lang, location = location, scryfallId = printing?.scryfallId,
-        set = printing?.set ?: suggestedSet, number = printing?.number ?: suggestedNumber.takeIf { suggestedSet != null },
-    )
-}
 
 private val STAMP: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss")
 

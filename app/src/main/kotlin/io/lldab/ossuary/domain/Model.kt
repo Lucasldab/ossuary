@@ -57,7 +57,39 @@ data class Snapshot(
     val locations: List<Location> = emptyList(),
     val rates: Rates? = null,
     @SerialName("scan_location") val scanLocation: String? = null,
+    val trades: List<CompletedTrade> = emptyList(),
 )
+
+@Serializable
+enum class Side {
+    @SerialName("give") GIVE,
+    @SerialName("get") GET,
+}
+
+/** One Card of a completed Trade with its Trade value share: its Price when the Trade completed. */
+@Serializable
+data class TradeCard(
+    val card: String,
+    val side: Side,
+    @SerialName("value_eur") val valueEur: Double? = null,
+    @SerialName("value_approx") val valueApprox: Boolean = false,
+)
+
+/** A completed Trade, as hearth's /api/collection reports it (serve.trade_json). */
+@Serializable
+data class CompletedTrade(
+    val uuid: String,
+    val name: String? = null,
+    val note: String? = null,
+    @SerialName("give_cash_sek") val giveCashSek: Long = 0,
+    @SerialName("get_cash_sek") val getCashSek: Long = 0,
+    @SerialName("completed_at") val completedAt: String,
+    val cards: List<TradeCard> = emptyList(),
+    /** Shown from this phone's outbox, not yet in a snapshot from hearth. */
+    @Transient val pending: Boolean = false,
+) {
+    fun side(s: Side): List<TradeCard> = cards.filter { it.side == s }
+}
 
 /** Scryfall's prices as strings (they are, in Scryfall's JSON), null when unknown. */
 @Serializable
