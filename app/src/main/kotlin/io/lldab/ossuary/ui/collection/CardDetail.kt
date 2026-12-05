@@ -18,8 +18,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -34,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
 import io.lldab.ossuary.data.AppContainer
 import io.lldab.ossuary.domain.Card
@@ -77,7 +80,9 @@ fun CardDetail(container: AppContainer, card: Card, onFits: ((String) -> Unit)? 
                     var days by remember(id, c.finish) { mutableStateOf<List<PriceDay>?>(null) }
                     LaunchedEffect(id, c.finish) { days = container.priceHistory(id, c.finish) }
                     days?.let { historyLine(it, range, LocalDate.now()) }?.let { line ->
-                        Text(line, Modifier.clickable(role = Role.Button) { range = range.next() },
+                        // the only way to 90d and 1y: a 40 dp touch height like TermButton, the text centred in it
+                        Text(line, Modifier.heightIn(min = 40.dp).clickable(role = Role.Button) { range = range.next() }
+                            .wrapContentHeight(Alignment.CenterVertically),
                             style = MaterialTheme.typography.labelSmall, color = OnSurfaceMuted, softWrap = false, maxLines = 1)
                     }
                 }
