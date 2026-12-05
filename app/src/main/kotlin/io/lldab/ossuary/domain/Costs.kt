@@ -50,4 +50,35 @@ object Costs {
     /** A Lot share in the Lot's own currency (costs.share_amount). */
     fun shareAmount(shareEur: Double, amount: Double, amountEur: Double): Double =
         if (amountEur > 0) cents(shareEur * amount / amountEur) else 0.0
+
+    /** A Card's Gain in EUR, and in percent of its Cost (null for a Cost of 0). */
+    data class Gain(val eur: Double, val pct: Int?)
+
+    /**
+     * Today's Price (no price counts as zero) minus the Cost; once Gone, the sale price minus the Cost.
+     * Null while the Cost is unknown (an open Lot too) or a Gone Card has no sale price.
+     */
+    fun gain(c: Card): Gain? {
+        val cost = c.costEur ?: return null
+        val value = if (c.goneAt != null) c.soldEur ?: return null else c.priceEur ?: 0.0
+        return Gain(cents(value - cost), pct(value, cost))
+    }
+
+    private fun pct(value: Double, cost: Double): Int? = if (cost > 0) Math.round((value - cost) / cost * 100).toInt() else null
+
+    /** Sums over the shown Cards that have a Gain; [unknown] counts the rest ("Cost unknown"). */
+    data class Summary(val costEur: Double, val valueEur: Double, val withCost: Int, val unknown: Int) {
+        val gainEur: Double get() = cents(valueEur - costEur)
+        val pct: Int? get() = pct(valueEur, costEur)
+    }
+
+    fun summary(cards: List<Card>): Summary {
+        val known = cards.filter { gain(it) != null }
+        return Summary(
+            costEur = cents(known.sumOf { it.costEur ?: 0.0 }),
+            valueEur = cents(known.sumOf { if (it.goneAt != null) it.soldEur ?: 0.0 else it.priceEur ?: 0.0 }),
+            withCost = known.size,
+            unknown = cards.size - known.size,
+        )
+    }
 }

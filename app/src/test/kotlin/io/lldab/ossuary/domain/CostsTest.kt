@@ -43,4 +43,25 @@ class CostsTest {
         assertEquals("€6.50", Money.typed(6.5, Currency.EUR))
         assertEquals("R$40.00", Money.typed(40.0, Currency.BRL))
     }
+
+    private fun card(cost: Double?, price: Double?, gone: String? = null, sold: Double? = null) = Card(
+        uuid = "c", status = Status.CONFIRMED, name = "Opt", location = "l", priceEur = price, scannedAt = "2026-12-05T12:00:00",
+        goneAt = gone, soldEur = sold, costEur = cost, costSource = if (cost == null) CostSource.UNKNOWN else CostSource.BOUGHT,
+    )
+
+    @Test fun gain() {
+        assertEquals(Costs.Gain(1.15, 52), Costs.gain(card(2.23, 3.38)))
+        assertEquals(Costs.Gain(-2.0, -100), Costs.gain(card(2.0, null)))   // no price counts as zero
+        assertNull(Costs.gain(card(null, 3.0)))
+        assertEquals(Costs.Gain(0.5, null), Costs.gain(card(0.0, 0.5)))      // a gift: no percentage
+        assertEquals(Costs.Gain(3.11, 139), Costs.gain(card(2.23, 1.0, gone = "2026-12-06T09:00:00", sold = 5.34)))
+        assertNull(Costs.gain(card(2.23, 1.0, gone = "2026-12-06T09:00:00")))   // Gone without a sale price
+    }
+
+    @Test fun summaryOverTheShownCards() {
+        val s = Costs.summary(listOf(card(2.0, 3.0), card(1.0, 0.5), card(null, 9.0), card(null, null)))
+        assertEquals(Costs.Summary(3.0, 3.5, 2, 2), s)
+        assertEquals(0.5, s.gainEur, 0.0)
+        assertEquals(17, s.pct)
+    }
 }
