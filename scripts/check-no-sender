@@ -18,9 +18,10 @@ if [ -n "$classes" ]; then
   echo "sender classes in $apk:"; echo "$classes"; bad=1
 fi
 for s in CctTransportBackend CctBackendFactory; do
-  if cat "$tmp"/classes*.dex | grep -aq "$s"; then echo "string $s in $apk"; bad=1; fi
+  if grep -alqF -e "$s" "$tmp"/classes*.dex; then echo "string $s in $apk"; bad=1; fi
 done
-if "$aapt2" dump xmltree --file AndroidManifest.xml "$apk" | grep -q '"backend:'; then
+"$aapt2" dump xmltree --file AndroidManifest.xml "$apk" > "$tmp/manifest.txt"
+if grep -qF '"backend:' "$tmp/manifest.txt"; then
   echo "a transport backend is registered in the manifest of $apk"; bad=1
 fi
 [ "$bad" = 0 ] && echo "no log sender in $apk"

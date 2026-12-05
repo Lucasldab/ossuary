@@ -7,9 +7,13 @@ apk=${1:?usage: test-check-no-sender RELEASE_APK}
 "$here/check-no-sender" "$apk"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+# Marker at the very start of the first dex: a pipe into grep -q would die of
+# SIGPIPE here under pipefail and let it through.
 cp "$apk" "$tmp/bad.apk"
-printf 'dex\n035\0Lcom/google/android/datatransport/cct/CctTransportBackend;\0' > "$tmp/classes9.dex"
-(cd "$tmp" && zip -q bad.apk classes9.dex)
+mkdir "$tmp/x"
+unzip -q "$apk" classes.dex -d "$tmp/x"
+{ printf 'CctBackendFactory\0'; cat "$tmp/x/classes.dex"; } > "$tmp/classes.dex"
+(cd "$tmp" && zip -q bad.apk classes.dex)
 if "$here/check-no-sender" "$tmp/bad.apk" > /dev/null; then
   echo "FAIL: check-no-sender missed a sender class"; exit 1
 fi
