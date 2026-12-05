@@ -7,14 +7,20 @@ apk=${1:?usage: test-check-no-sender RELEASE_APK}
 "$here/check-no-sender" "$apk"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-# Marker at the very start of the first dex: a pipe into grep -q would die of
-# SIGPIPE here under pipefail and let it through.
-cp "$apk" "$tmp/bad.apk"
-mkdir "$tmp/x"
-unzip -q "$apk" classes.dex -d "$tmp/x"
-{ printf 'CctBackendFactory\0'; cat "$tmp/x/classes.dex"; } > "$tmp/classes.dex"
-(cd "$tmp" && zip -q bad.apk classes.dex)
-if "$here/check-no-sender" "$tmp/bad.apk" > /dev/null; then
-  echo "FAIL: check-no-sender missed a sender class"; exit 1
-fi
+# Each marker goes at the very start of the first dex: a pipe into grep -q would die of
+# SIGPIPE here under pipefail and let it through. One is a sender class name (the
+# string check), the other a class descriptor of the sender's package that names
+# neither string (the class check).
+unzip -q "$apk" classes.dex -d "$tmp"
+inject() {
+  rm -rf "$tmp/bad" && mkdir "$tmp/bad"
+  cp "$apk" "$tmp/bad/bad.apk"
+  { printf '%s\0' "$1"; cat "$tmp/classes.dex"; } > "$tmp/bad/classes.dex"
+  (cd "$tmp/bad" && zip -q bad.apk classes.dex)
+  if "$here/check-no-sender" "$tmp/bad/bad.apk" > /dev/null; then
+    echo "FAIL: check-no-sender missed $1"; exit 1
+  fi
+}
+inject 'CctBackendFactory'
+inject 'Lcom/google/android/datatransport/cct/internal/LogRequest;'
 echo "check-no-sender: self-test passed"
