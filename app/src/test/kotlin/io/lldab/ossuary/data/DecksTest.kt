@@ -2,6 +2,7 @@ package io.lldab.ossuary.data
 
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import io.lldab.ossuary.domain.Board
 import io.lldab.ossuary.domain.Command
 import io.lldab.ossuary.domain.Deck
 import io.lldab.ossuary.domain.DeckLine
@@ -92,5 +93,37 @@ class DecksTest {
         hearth.reachable = false
         assertEquals(HearthStatus.UNREACHABLE, collection.sync())
         assertEquals("Mind Powers", state().deck(uuid)!!.name)
+    }
+
+    @Test fun aBlankNameIsNotSent() = runTest {
+        val uuid = collection.addDeck("Mohiam", "archidekt:28713714", null, false)
+        collection.sync()
+        assertFalse(collection.setDeck(uuid, "   ", null, true))
+        assertEquals(0, state().waiting)
+        assertEquals("Mohiam", state().deck(uuid)!!.name)
+        assertTrue(collection.setDeck(uuid, " Mind ", null, true))
+        assertEquals(1, state().waiting)
+    }
+
+    @Test fun restoreDeckKeepsTheUuidAndSendsCardsOnlyForPastedDecks() = runTest {
+        val lines = listOf(DeckLine("Sol Ring", 1, Board.MAIN), DeckLine("Mohiam, Imperial Truthsayer", 1, Board.COMMANDER))
+        val pasted = collection.addDeck("Pile", Deck.PASTED, null, false, lines)
+        val linked = collection.addDeck("Mohiam", "archidekt:28713714", "loc-1", true)
+        collection.sync()
+        val pastedDeck = state().deck(pasted)!!
+        val linkedDeck = state().deck(linked)!!
+        collection.deleteDeck(pasted)
+        collection.deleteDeck(linked)
+        hearth.reachable = false
+        collection.restoreDeck(pastedDeck)
+        collection.restoreDeck(linkedDeck)
+        hearth.reachable = true
+        hearth.batches.clear()
+        collection.sync()
+        val adds = hearth.batches.flatten().filterIsInstance<Command.AddDeck>().associateBy { it.deck.uuid }
+        assertEquals(lines, adds[pasted]!!.deck.cards)
+        assertEquals(emptyList<DeckLine>(), adds[linked]!!.deck.cards)
+        assertEquals(Triple("Mohiam", "loc-1", true), adds[linked]!!.deck.let { Triple(it.name, it.location, it.basicLands) })
+        assertEquals(Deck.PASTED, adds[pasted]!!.deck.source)
     }
 }

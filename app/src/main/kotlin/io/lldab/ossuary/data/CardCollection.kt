@@ -262,7 +262,6 @@ class CardCollection(
         enqueue(listOf(Command.UndoTrade(newId(), trade)), null, "Undo $label")
     }
 
-    /** Send scans to [uuid]'s Get side, or (null) to the Collection. */
     /**
      * A new Deck; returns its uuid. [source] is "archidekt:<id>" (hearth reads it when the command
      * arrives) or "pasted" with [cards]. hearth maps every name to a Card name. A blank name is not sent.
@@ -284,12 +283,18 @@ class CardCollection(
     /** Read an Archidekt Deck again (hearth refuses a pasted one). */
     suspend fun refreshDeck(deck: String) = enqueue(listOf(Command.RefreshDeck(newId(), deck)), null, "Refresh ${deckName(deck)}")
 
-    suspend fun setDeck(deck: String, name: String, location: String?, basicLands: Boolean) =
-        enqueue(listOf(Command.SetDeck(newId(), deck, name.trim(), location, basicLands)), null, "${name.trim()}: Deck settings")
+    /** Change a Deck's name, Location and basic-land setting. A blank name is refused: no command (false). */
+    suspend fun setDeck(deck: String, name: String, location: String?, basicLands: Boolean): Boolean {
+        val clean = name.trim()
+        if (clean.isEmpty()) return false
+        enqueue(listOf(Command.SetDeck(newId(), deck, clean, location, basicLands)), null, "$clean: Deck settings")
+        return true
+    }
 
     /** Delete a Deck; no Card changes. */
     suspend fun deleteDeck(deck: String) = enqueue(listOf(Command.DeleteDeck(newId(), deck)), null, "Delete Deck ${deckName(deck)}")
 
+    /** Send scans to [uuid]'s Get side, or (null) to the Collection. */
     suspend fun setScanTrade(uuid: String?) = dao.put(KvRow(SCAN_TRADE, uuid ?: ""))
 
     suspend fun setDefaultLocation(uuid: String) = dao.put(KvRow(DEFAULT_LOCATION, uuid))
