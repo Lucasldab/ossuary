@@ -21,6 +21,8 @@ data class View(val cards: List<Card>, val locations: List<Location>)
 /**
  * The snapshot with every pending command applied on top, in order: what the phone
  * shows until hearth's next snapshot. Pure; hearth's answer always wins at the next pull.
+ * hearth refuses every change to a Gone card except discard (ledger._owned), so the
+ * overlay does the same.
  */
 fun overlay(snapshot: Snapshot, pending: List<Pending>): View {
     val cards = LinkedHashMap<String, Card>()
@@ -46,7 +48,7 @@ fun overlay(snapshot: Snapshot, pending: List<Pending>): View {
 }
 
 private inline fun MutableMap<String, Card>.change(uuid: String, f: (Card) -> Card) {
-    get(uuid)?.let { put(uuid, f(it).copy(pending = true)) }
+    get(uuid)?.takeIf { it.goneAt == null }?.let { put(uuid, f(it).copy(pending = true)) }
 }
 
 private fun added(n: NewCard, hint: Printing?, rates: Rates?, at: String): Card {

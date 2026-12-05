@@ -86,6 +86,30 @@ class OverlayTest {
         assertTrue(overlay(snapshot, listOf(p(Command.Discard("k5", "c1")))).cards.isEmpty())
     }
 
+    private val goneDross = dross.copy(goneAt = "2026-12-01T10:00:00")
+    private val goneSnapshot = Snapshot(listOf(goneDross), listOf(binder), rates, "loc-1")
+
+    @Test fun hearthRefusesChangesOnAGoneCard() {
+        val v = overlay(goneSnapshot, listOf(
+            p(Command.Move("k1", "c1", "loc-2")),
+            p(Command.SetCondition("k2", "c1", Condition.HP)),
+        ))
+        val c = v.cards.single()
+        assertEquals("loc-1", c.location)
+        assertEquals(Condition.NM, c.condition)
+        assertFalse(c.pending)
+    }
+
+    @Test fun aSecondGoneKeepsTheOriginalGoneAt() {
+        val v = overlay(goneSnapshot, listOf(p(Command.Gone("k1", "c1"))))
+        assertEquals("2026-12-01T10:00:00", v.cards.single().goneAt)
+        assertFalse(v.cards.single().pending)
+    }
+
+    @Test fun discardRemovesAGoneCard() {
+        assertTrue(overlay(goneSnapshot, listOf(p(Command.Discard("k1", "c1")))).cards.isEmpty())
+    }
+
     @Test fun aCommandOnAnUnknownCardChangesNothing() {
         val v = overlay(snapshot, listOf(p(Command.Gone("k1", "nope"))))
         assertEquals(listOf(dross), v.cards)
