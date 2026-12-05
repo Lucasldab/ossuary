@@ -26,6 +26,14 @@ fun groups(cards: List<Card>, query: String, location: String?): List<Group> {
         .sortedWith(compareByDescending<Group> { it.total.eur }.thenBy { it.first.name ?: "￿" })
 }
 
+/**
+ * The group holding the owned Card [uuid], as the filters show it. When the Card no longer matches them
+ * (say it was just moved to another Location), its unfiltered group. Null when no owned Card has that uuid.
+ */
+fun groupContaining(cards: List<Card>, query: String, location: String?, uuid: String): Group? =
+    groups(cards, query, location).find { g -> g.cards.any { it.uuid == uuid } }
+        ?: groups(cards, "", null).find { g -> g.cards.any { it.uuid == uuid } }
+
 fun groupLabel(g: Group): String {
     val c = g.first
     return listOfNotNull(

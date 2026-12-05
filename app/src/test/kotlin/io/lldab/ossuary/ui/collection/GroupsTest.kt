@@ -5,6 +5,7 @@ import io.lldab.ossuary.domain.Condition
 import io.lldab.ossuary.domain.Finish
 import io.lldab.ossuary.domain.Status
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class GroupsTest {
@@ -37,6 +38,26 @@ class GroupsTest {
             card(null, id = null, eur = null, status = Status.UNIDENTIFIED))
         val g = groups(cards, "", null)
         assertEquals(listOf("Bolt", "Opt", null, null), g.map { it.first.name })
+    }
+
+    @Test fun openGroupFollowsTheLocationFilter() {
+        val inBinder = listOf(card("Opt", location = "binder"), card("Opt", location = "binder"))
+        val cards = inBinder + card("Opt", location = "deck")
+        val g = groupContaining(cards, "", "binder", inBinder[0].uuid)!!
+        assertEquals(2, g.cards.size)
+        assertEquals(setOf("binder"), g.cards.map { it.location }.toSet())
+    }
+
+    @Test fun movedOutOfTheFilterFallsBackToItsGroup() {
+        val cards = listOf(card("Opt", location = "binder"), card("Opt", location = "binder"), card("Opt", location = "deck"))
+        val g = groupContaining(cards, "", "deck", cards[0].uuid)!!
+        assertEquals(3, g.cards.size)
+    }
+
+    @Test fun goneOrUnknownCardHasNoGroup() {
+        val cards = listOf(card("Opt"), card("Opt", gone = true))
+        assertNull(groupContaining(cards, "", null, cards[1].uuid))
+        assertNull(groupContaining(cards, "", null, "nope"))
     }
 
     @Test fun labels() {

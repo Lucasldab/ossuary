@@ -15,6 +15,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,7 +45,9 @@ fun CollectionScreen(container: AppContainer) {
     var newLocation by remember { mutableStateOf(false) }
 
     val rows = groups(state.cards, query, location)
-    val open = openUuid?.let { u -> groups(state.cards, "", null).find { g -> g.cards.any { it.uuid == u } } }
+    val open = openUuid?.let { groupContaining(state.cards, query, location, it) }
+    // The Card is gone (Marked Gone, discarded, unknown): no stale uuid stays saved.
+    LaunchedEffect(openUuid, open == null) { if (openUuid != null && open == null) openUuid = null }
     if (open != null) {
         BackHandler { openUuid = null }
         Column(Modifier.fillMaxSize()) {
