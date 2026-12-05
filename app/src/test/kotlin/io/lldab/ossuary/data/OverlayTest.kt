@@ -250,4 +250,19 @@ class OverlayTest {
         assertEquals(listOf(0.3, 6.2), after.cards.filter { it.lot == "L1" }.map { it.costEur })
         assertEquals(Currency.EUR, after.cards.single { it.uuid == "c3" }.costCurrency)
     }
+
+    @Test fun closingALotWithoutAnEurAmountStillClosesIt() {
+        val pending = listOf(
+            p(Command.OpenLot("k1", LotSpec("L1", "Play Booster", 65.0, Currency.SEK, "2026-12-06"))),
+            p(Command.Add("k2", newCard("c2", lot = "L1")), clb),
+            p(Command.CloseLot("k3", "L1")),
+        )
+        val v = overlay(snapshot.copy(rates = null), pending)
+        assertNull(v.lots.single().amountEur)
+        assertFalse(v.lots.single().open)
+        val c = v.cards.single { it.uuid == "c2" }
+        assertNull(c.lot)
+        assertEquals(CostSource.UNKNOWN, c.costSource)
+        assertNull(c.costEur)
+    }
 }

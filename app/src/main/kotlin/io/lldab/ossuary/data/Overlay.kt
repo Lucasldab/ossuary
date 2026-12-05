@@ -109,8 +109,12 @@ private fun withCost(card: Card, cost: Paid?, lot: String?, rates: Rates?): Card
 
 /** A closing Lot's amount split across its Cards (in the order hearth adds them) by their Prices, as ledger._close_lot does. */
 private fun closeLot(lot: Lot, cards: MutableMap<String, Card>) {
-    val eur = lot.amountEur ?: return
     val members = cards.values.filter { it.lot == lot.uuid }
+    val eur = lot.amountEur ?: run {
+        // no rate to convert the Lot's amount: the shares stay unknown until hearth's snapshot, but the Cards leave the open Lot
+        members.forEach { cards[it.uuid] = it.copy(costSource = CostSource.UNKNOWN, lot = null, costEur = null, costAmount = null, costCurrency = null, pending = true) }
+        return
+    }
     Costs.split(eur, members.map { it.priceEur }).zip(members).forEach { (share, c) ->
         cards[c.uuid] = c.copy(costEur = share, costAmount = Costs.shareAmount(share, lot.amount, eur), costCurrency = lot.currency, pending = true)
     }
