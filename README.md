@@ -10,6 +10,17 @@ The server side is `cards serve` (a small Python API over the collection databas
 app talks to nothing else. The Google transport that ML Kit bundles is removed at build
 time and a release check fails if it comes back (`scripts/check-no-sender`).
 
+## Search
+
+The Collection's box takes a name or search terms, in any mix: `t:creature` (a word of the
+type line), `id<=ub` (fits a Blue-Black commander), `c:r`, `s:spm`, `r:mythic`, and `-` in
+front of a term to leave those Cards out. A term it does not know is shown under the box and
+ignored. The Colour chips write the `id` term for you (fits, exactly or includes), the sort
+menu orders the rows by Price, name, newest scanned or Set and number, and a commander's
+"Fits this commander" fills the box with its colour identity. Search runs on the phone over
+the synced Collection, so it works offline; Cards hearth has not described yet are counted
+as waiting for colours.
+
 ## Trades
 
 The Trades tab keeps a Trade as two sides: Cards you give from the Collection and Cards
