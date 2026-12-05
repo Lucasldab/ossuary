@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -23,6 +25,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -176,6 +179,29 @@ fun ScanScreen(container: AppContainer) {
                     uuid?.let { scope.launch { container.collection.setDefaultLocation(it) } }
                 }, allowAll = false, onNew = { newLocation = true })
             }
+            val openTrades = state.drafts.filter { it.open }
+            if (openTrades.isNotEmpty()) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Switch(checked = state.scanTrade != null, onCheckedChange = { on ->
+                        scope.launch { container.collection.setScanTrade(if (on) openTrades.first().uuid else null) }
+                    })
+                    if (state.scanTrade == null) {
+                        Text("Scans go to the Collection", style = MaterialTheme.typography.labelMedium)
+                    } else {
+                        Text("Scans go to the Get side of", style = MaterialTheme.typography.labelMedium)
+                        var open by remember { mutableStateOf(false) }
+                        Box {
+                            TextButton(onClick = { open = true }) { Text("${state.draft(state.scanTrade!!)?.label ?: "a Trade"} ▾") }
+                            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                                for (t in openTrades) DropdownMenuItem(text = { Text(t.label) }, onClick = {
+                                    open = false
+                                    scope.launch { container.collection.setScanTrade(t.uuid) }
+                                })
+                            }
+                        }
+                    }
+                }
+            }
             val offerSearch = hasCamera && now - seenAt > OFFER_SEARCH_AFTER_MS
             NameSearchField(names, onPick = { open(ScanSheet.ofName(it)) }, emphasised = offerSearch || !hasCamera)
             if (names.isEmpty()) Text("No name list yet: sync with hearth (Settings).", color = OnSurfaceMuted)
@@ -228,22 +254,24 @@ fun ScanScreen(container: AppContainer) {
                 TextButton(onClick = { sheet = s.withQuantity(s.quantity + 1) }) { Text("+") }
             }
             val location = state.defaultLocation
-            if (location == null) Text("Sync with hearth first: there is no Location yet.", color = MaterialTheme.colorScheme.error)
+            if (location == null && state.scanTrade == null) Text("Sync with hearth first: there is no Location yet.", color = MaterialTheme.colorScheme.error)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(enabled = location != null && !s.loading && !adding, onClick = {
-                    val loc = location ?: return@Button
+                val trade = state.scanTrade
+                Button(enabled = (trade != null || location != null) && !s.loading && !adding, onClick = {
                     adding = true
                     scope.launch {
                         try {
-                            container.collection.add(s.draft(loc), s.quantity)
+                            if (trade != null) container.collection.addGet(trade, s.draft(""), s.quantity)
+                            else container.collection.add(s.draft(location ?: return@launch), s.quantity)
                             close()
                         } finally {
                             adding = false
                         }
                         snackbar.currentSnackbarData?.dismiss()
-                        snackbar.showSnackbar("Added ${s.quantity}× ${s.name}" + if (s.confirms) "" else " (Unconfirmed)")
+                        snackbar.showSnackbar("Added ${s.quantity}× ${s.name}" + (if (trade != null) " to the Get side" else "") +
+                            if (s.confirms) "" else " (Unconfirmed)")
                     }
-                }) { Text(s.addLabel) }
+                }) { Text(if (trade != null) s.tradeLabel else s.addLabel) }
                 OutlinedButton(enabled = !s.loading, onClick = { picking = true }) { Text("Change printing") }
             }
         }

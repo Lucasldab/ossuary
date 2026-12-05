@@ -29,6 +29,13 @@ class ScanSheetTest {
         assertEquals("ja", d.lang)
     }
 
+    @Test fun theGetSideButtonSaysWhatItDoes() {
+        val suggested = ScanSheet.of(rec).withLookup(Lookup(mh3, mh3))
+        val defaultOnly = ScanSheet.of(rec.copy(set = null, number = null)).withLookup(Lookup(null, clb))
+        assertEquals("Confirm to Get side", suggested.tradeLabel)
+        assertEquals("Get side, unconfirmed", defaultOnly.tradeLabel)
+    }
+
     // Ruling 7: the default Printing goes with the add, still Unconfirmed.
     @Test fun aDefaultPrintingStaysUnconfirmed() {
         val s = ScanSheet.of(rec.copy(set = null, number = null)).withLookup(Lookup(null, clb))

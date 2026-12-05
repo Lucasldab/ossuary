@@ -32,6 +32,8 @@ data class ScanSheet(
 ) {
     val confirms: Boolean get() = printing != null && (suggested || picked)
     val addLabel: String get() = if (confirms) "Confirm" else "Add unconfirmed"
+    /** The add button while scans go to a Trade's Get side. */
+    val tradeLabel: String get() = if (confirms) "Confirm to Get side" else "Get side, unconfirmed"
 
     /** The Finishes the shown Printing exists in (all three while unknown). */
     val finishes: List<Finish>

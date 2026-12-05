@@ -79,7 +79,8 @@ fun CollectionScreen(container: AppContainer) {
         LazyColumn {
             items(rows, key = { it.key }) { g ->
                 Row(Modifier.tappable { openUuid = g.first.uuid }, horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(groupLabel(g), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    val inTrade = g.cards.count { state.tradeGiving(it.uuid) != null }
+                    Text(groupLabel(g) + if (inTrade > 0) " · $inTrade in trade" else "", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                     Amount(Money.totalText(g.total, state.rates), style = MaterialTheme.typography.bodySmall)
                 }
             }

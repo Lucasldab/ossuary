@@ -1,12 +1,15 @@
 package io.lldab.ossuary.ui.collection
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -44,6 +47,7 @@ fun CardDetail(container: AppContainer, card: Card) {
     var picking by remember { mutableStateOf(false) }
     var ask by remember { mutableStateOf<Ask?>(null) }
     val c = card
+    val giving = state.tradeGiving(c.uuid)
 
     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -52,7 +56,7 @@ fun CardDetail(container: AppContainer, card: Card) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(c.name ?: "Unidentified Card", style = MaterialTheme.typography.titleMedium)
                 Text(listOfNotNull(c.set?.let { "${it.uppercase()} #${c.number}" }, statusText(c.status),
-                    "EN price".takeIf { c.lang != "en" }, "waiting for hearth".takeIf { c.pending }).joinToString(" · "),
+                    "EN price".takeIf { c.lang != "en" }, "waiting for hearth".takeIf { c.pending }, "in trade".takeIf { giving != null }).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall, color = OnSurfaceMuted)
                 Amount(Money.cardPrice(c, state.rates))
                 Money.priceAge(c)?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = OnSurfaceMuted) }
@@ -72,6 +76,24 @@ fun CardDetail(container: AppContainer, card: Card) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { ask = Ask.GONE }) { Text("Mark Gone") }
             OutlinedButton(onClick = { ask = Ask.DISCARD }) { Text("Discard") }
+            if (giving != null) {
+                Text("in trade: ${giving.label}", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.labelSmall, color = OnSurfaceMuted)
+            } else {
+                var choose by remember { mutableStateOf(false) }
+                Box {
+                    OutlinedButton(onClick = { choose = true }) { Text("Add to a Trade") }
+                    DropdownMenu(expanded = choose, onDismissRequest = { choose = false }) {
+                        for (t in state.drafts.filter { it.open }) DropdownMenuItem(text = { Text(t.label) }, onClick = {
+                            choose = false
+                            scope.launch { container.collection.give(t.uuid, c.uuid) }
+                        })
+                        DropdownMenuItem(text = { Text("New Trade") }, onClick = {
+                            choose = false
+                            scope.launch { container.collection.give(container.collection.newTrade(), c.uuid) }
+                        })
+                    }
+                }
+            }
         }
     }
 
