@@ -33,6 +33,13 @@ class AmountInputTest {
         assertNull(parseLot(""))
     }
 
+    @Test fun aSeparatorEndsTheLabel() {
+        assertEquals("Bundle MH3" to Typed(450.0, Currency.SEK), parseLot("Bundle MH3, 450 kr"))
+        assertEquals("Lot 2" to Typed(150.0, Currency.SEK), parseLot("Lot 2, 150 kr"))
+        assertEquals("Play Booster x3" to Typed(195.0, Currency.SEK), parseLot("Play Booster x3, 195 kr"))
+        for (t in listOf("Box 1 200 kr", "1 200,50 kr", "Box 1 200,50 kr")) assertNull(t, parseLot(t))
+    }
+
     @Test fun moreAmounts() {
         assertEquals(Typed(6.0, Currency.EUR), parseAmount("€6"))
         assertEquals(Typed(40.5, Currency.BRL), parseAmount("R$40,5"))
