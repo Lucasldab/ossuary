@@ -90,7 +90,7 @@ fun ScanScreen(container: AppContainer) {
     val context = LocalContext.current
     val state by container.state.collectAsState()
     val scope = rememberCoroutineScope()
-    val lotOn by container.settingsStore.lotLine.collectAsState(true)
+    val lotOn by container.lotLine.collectAsState()
     val lotShowing = state.openLot != null
     val notifier = LocalNotifier.current
 

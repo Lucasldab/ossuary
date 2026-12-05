@@ -68,7 +68,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun CollectionScreen(container: AppContainer, initialQuery: String? = null, onOpenSettings: () -> Unit = {}, onDecks: () -> Unit = {}) {
     val state by container.state.collectAsState()
-    val view by container.settingsStore.view(ListKind.COLLECTION).collectAsState(ListView.OFF)
+    val view = container.views.collectAsState().value.getValue(ListKind.COLLECTION)
     val scope = rememberCoroutineScope()
     var query by rememberSaveable(initialQuery) { mutableStateOf(initialQuery.orEmpty()) }
     var location by rememberSaveable(initialQuery) { mutableStateOf<String?>(null) }

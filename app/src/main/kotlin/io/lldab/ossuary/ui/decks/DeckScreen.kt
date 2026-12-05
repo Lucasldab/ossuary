@@ -49,7 +49,7 @@ import kotlinx.coroutines.launch
 fun DeckScreen(container: AppContainer, uuid: String, onFind: (String) -> Unit, onBack: () -> Unit) {
     val state by container.state.collectAsState()
     val scope = rememberCoroutineScope()
-    val view by container.settingsStore.view(ListKind.DECKS).collectAsState(ListView.OFF)
+    val view = container.views.collectAsState().value.getValue(ListKind.DECKS)
     val notifier = LocalNotifier.current
     BackHandler(onBack = onBack)
     val deck = state.deck(uuid)

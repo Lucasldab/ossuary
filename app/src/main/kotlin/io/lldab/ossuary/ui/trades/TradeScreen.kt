@@ -104,7 +104,7 @@ private fun OpenView(container: AppContainer, state: CollectionState, d: TradeDr
     val notifier = LocalNotifier.current
     var sheet by remember { mutableStateOf<String?>(null) }
     val totals = d.totals(state.cards, state.rates)
-    val view by container.settingsStore.view(ListKind.TRADES).collectAsState(ListView.OFF)
+    val view = container.views.collectAsState().value.getValue(ListKind.TRADES)
     fun edit(change: (TradeDraft) -> TradeDraft) { scope.launch { container.collection.editTrade(d.uuid, change) } }
     fun giveTitle(row: GiveRow) = row.cards.firstOrNull()?.let { "${row.cards.size}× ${it.name ?: "Unidentified Card"}" } ?: "A Card no longer in the Collection"
     fun givePrice(row: GiveRow) = if (row.cards.isEmpty()) Money.noPrice() else Money.totalParts(Money.total(row.cards), state.rates)
@@ -252,7 +252,7 @@ private fun CompletedView(container: AppContainer, state: CollectionState, t: Co
     val scope = rememberCoroutineScope()
     var ask by remember { mutableStateOf(false) }
     val totals = t.totals(state.rates, state.cards)
-    val view by container.settingsStore.view(ListKind.TRADES).collectAsState(ListView.OFF)
+    val view = container.views.collectAsState().value.getValue(ListKind.TRADES)
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         item { TextButton(onClick = onBack) { OneLine("← Trades") } }
         item {
