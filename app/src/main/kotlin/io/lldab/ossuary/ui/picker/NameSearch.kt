@@ -32,7 +32,10 @@ fun NameSearchField(names: List<String>, onPick: (String) -> Unit, modifier: Mod
             placeholder = { Text(if (emphasised) "Can't read it? Search by name" else "Search by name") },
             textStyle = MaterialTheme.typography.bodyMedium.copy(color = if (emphasised) Violet else MaterialTheme.colorScheme.onSurface),
         )
-        for (name in searchNames(names, query, 8)) {
+        // The Scan screen recomposes on every camera frame: filtering 30k names each time
+        // starved the main thread and dropped keystrokes. Recompute only when the query changes.
+        val hits = remember(names, query) { searchNames(names, query, 8) }
+        for (name in hits) {
             Text(name, Modifier.tappable { query = ""; onPick(name) })
         }
     }
