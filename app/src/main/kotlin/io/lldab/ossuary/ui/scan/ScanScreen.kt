@@ -260,16 +260,19 @@ fun ScanScreen(container: AppContainer) {
                 Button(enabled = (trade != null || location != null) && !s.loading && !adding, onClick = {
                     adding = true
                     scope.launch {
+                        var added = true
                         try {
-                            if (trade != null) container.collection.addGet(trade, s.draft(""), s.quantity)
+                            if (trade != null) added = container.collection.addGet(trade, s.draft(""), s.quantity)
                             else container.collection.add(s.draft(location ?: return@launch), s.quantity)
                             close()
                         } finally {
                             adding = false
                         }
                         snackbar.currentSnackbarData?.dismiss()
-                        snackbar.showSnackbar("Added ${s.quantity}× ${s.name}" + (if (trade != null) " to the Get side" else "") +
-                            if (s.confirms) "" else " (Unconfirmed)")
+                        snackbar.showSnackbar(
+                            if (!added) "That Trade is no longer open"
+                            else "Added ${s.quantity}× ${s.name}" + (if (trade != null) " to the Get side" else "") +
+                                if (s.confirms) "" else " (Unconfirmed)")
                     }
                 }) { Text(if (trade != null) s.tradeLabel else s.addLabel) }
                 OutlinedButton(enabled = !s.loading, onClick = { picking = true }) { Text("Change printing") }

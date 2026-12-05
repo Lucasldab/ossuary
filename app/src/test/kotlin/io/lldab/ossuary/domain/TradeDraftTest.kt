@@ -37,6 +37,8 @@ class TradeDraftTest {
         val refused = empty.copy(refusal = "Opt is already gone")
         assertNull(refused.withGive("c1").refusal)
         assertNull(refused.withGet(entry("e1", opt)).refusal)
+        assertNull(refused.withGive("c1").copy(refusal = "x").withoutGive("c1").refusal)
+        assertNull(refused.withGet(entry("e1", opt)).copy(refusal = "x").withoutGet("e1").refusal)
     }
 
     @Test fun cashIsWholeKronorNeverNegative() {
@@ -63,6 +65,13 @@ class TradeDraftTest {
         assertTrue(t.give.cards.approx)
         assertTrue(t.get.cards.approx)
         assertEquals("≈You give €0.30 · 3 kr more", t.differenceText(rates))
+    }
+
+    @Test fun aCompletedTradeIsApproximateWhileAGetCardIsUnconfirmed() {
+        val done = CompletedTrade("t1", completedAt = "2026-12-05T16:00:00", cards = listOf(TradeCard("c2", Side.GET, 0.5)))
+        assertFalse(done.totals(rates).approx)
+        assertFalse(done.totals(rates, listOf(cheap.copy(status = Status.CONFIRMED))).approx)
+        assertTrue(done.totals(rates, listOf(cheap)).approx)
     }
 
     @Test fun evenAndCashWithoutRates() {

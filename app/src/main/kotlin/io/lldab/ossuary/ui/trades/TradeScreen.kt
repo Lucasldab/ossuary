@@ -191,7 +191,7 @@ private fun GivePicker(state: CollectionState, trade: String, onPick: (String) -
         text = {
             androidx.compose.foundation.layout.Column {
                 OutlinedTextField(query, { query = it }, singleLine = true, placeholder = { Text("Search by name") }, modifier = Modifier.fillMaxWidth())
-                val rows = givable(state, trade, query)
+                val rows = givable(state, query)
                 if (rows.isEmpty()) Text("No free Card matches.", Modifier.padding(8.dp), color = OnSurfaceMuted)
                 LazyColumn(Modifier.heightIn(max = 360.dp)) {
                     items(rows, key = { it.uuid }) { c ->
@@ -212,7 +212,7 @@ private fun GivePicker(state: CollectionState, trade: String, onPick: (String) -
 private fun CompletedView(container: AppContainer, state: CollectionState, t: CompletedTrade, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var ask by remember { mutableStateOf<Ask?>(null) }
-    val totals = t.totals(state.rates)
+    val totals = t.totals(state.rates, state.cards)
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         item { TextButton(onClick = onBack) { Text("← Trades") } }
         item { Text(t.label, style = MaterialTheme.typography.titleMedium) }
@@ -236,7 +236,7 @@ private fun CompletedView(container: AppContainer, state: CollectionState, t: Co
                 style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Bone)
         }
         item { Text("Trade values are the Prices of the day the Trade completed.", style = MaterialTheme.typography.labelSmall, color = OnSurfaceMuted) }
-        if (canUndo(t, localNow())) item { OutlinedButton(onClick = { ask = Ask.UNDO }) { Text("Undo Trade") } }
+        if (canUndo(t, state, localNow())) item { OutlinedButton(onClick = { ask = Ask.UNDO }) { Text("Undo Trade") } }
     }
     if (ask == Ask.UNDO) {
         AlertDialog(

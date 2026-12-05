@@ -43,16 +43,24 @@ class TradeRowsTest {
     }
 
     @Test fun givableCardsAreOwnedAndFreeMostValuableFirst() {
-        assertEquals(listOf("c3"), givable(state, "t2", "").map { it.uuid })   // c1 is on t2, c2 on t3, c4 is Gone
+        assertEquals(listOf("c3"), givable(state, "").map { it.uuid })   // c1 is on t2, c2 on t3, c4 is Gone
         val freed = state.copy(drafts = listOf(open))
-        assertEquals(listOf("c2", "c3"), givable(freed, "t2", "").map { it.uuid })
-        assertEquals(listOf("c2"), givable(freed, "t2", "op").map { it.uuid })
+        assertEquals(listOf("c2", "c3"), givable(freed, "").map { it.uuid })
+        assertEquals(listOf("c2"), givable(freed, "op").map { it.uuid })
     }
 
     @Test fun undoOnlyOnTheDayAndNotWhileWaiting() {
-        assertTrue(canUndo(done, "2026-12-05T23:00:00"))
-        assertFalse(canUndo(done, "2026-12-06T00:00:01"))
-        assertFalse(canUndo(done.copy(pending = true), "2026-12-05T17:00:00"))
+        assertTrue(canUndo(done, state, "2026-12-05T23:00:00"))
+        assertFalse(canUndo(done, state, "2026-12-06T00:00:01"))
+        assertFalse(canUndo(done.copy(pending = true), state, "2026-12-05T17:00:00"))
+    }
+
+    @Test fun undoNeedsEveryGetCardStillHere() {
+        val got = done.copy(cards = done.cards + TradeCard("c1", Side.GET, 1.36))
+        assertTrue(canUndo(got, state.copy(drafts = emptyList()), "2026-12-05T23:00:00"))
+        val goneGet = state.copy(cards = cards.map { if (it.uuid == "c1") it.copy(goneAt = "2026-12-05T20:00:00") else it })
+        assertFalse(canUndo(got, goneGet, "2026-12-05T23:00:00"))
+        assertFalse(canUndo(got, state, "2026-12-05T23:00:00"))   // c1 is on the open Trade t2's Give side
     }
 
     @Test fun aCardLine() {

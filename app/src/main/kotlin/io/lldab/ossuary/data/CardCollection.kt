@@ -175,12 +175,11 @@ class CardCollection(
         return d.uuid
     }
 
-    /** Change an open Trade (name, note, cash, removing a Card); a sent or unknown Trade is left as it is. */
-    suspend fun editTrade(uuid: String, change: (TradeDraft) -> TradeDraft) {
-        db.withTransaction {
-            val d = dao.tradeDraft(uuid)?.draft()?.takeIf { it.open }
-            if (d != null) dao.putTradeDraft(TradeDraftRow.of(change(d)))
-        }
+    /** Change an open Trade (name, note, cash, removing a Card); a sent or unknown Trade is left as it is (false). */
+    suspend fun editTrade(uuid: String, change: (TradeDraft) -> TradeDraft): Boolean = db.withTransaction {
+        val d = dao.tradeDraft(uuid)?.draft()?.takeIf { it.open }
+        if (d != null) dao.putTradeDraft(TradeDraftRow.of(change(d)))
+        d != null
     }
 
     /** Put an owned Card on [trade]'s Give side. False when it is Gone, unknown, or on another Trade's Give side. */
@@ -199,10 +198,10 @@ class CardCollection(
         }
     }
 
-    /** [quantity] Cards like [draft] onto [trade]'s Get side; Confirmed only as the Scan sheet allowed (D7). */
-    suspend fun addGet(trade: String, draft: CardDraft, quantity: Int) {
+    /** [quantity] Cards like [draft] onto [trade]'s Get side; Confirmed only as the Scan sheet allowed (D7). False when the Trade is not open. */
+    suspend fun addGet(trade: String, draft: CardDraft, quantity: Int): Boolean {
         require(quantity >= 1) { "quantity must be at least 1" }
-        editTrade(trade) { it.withGet(GetEntry(newId(), draft, quantity)) }
+        return editTrade(trade) { it.withGet(GetEntry(newId(), draft, quantity)) }
     }
 
     /** Delete an open Trade; no Card changes. */
@@ -227,6 +226,7 @@ class CardCollection(
                 val command = d.complete(newId(), location, newId)
                 dao.enqueue(listOf(OutboxRow.of(command, null, "Complete ${d.label}", clock(), d.hints(command))))
                 dao.putTradeDraft(TradeDraftRow.of(d.copy(sentAs = command.id, refusal = null)))
+                if (dao.get(SCAN_TRADE) == trade) dao.put(KvRow(SCAN_TRADE, ""))
                 true
             }
         }

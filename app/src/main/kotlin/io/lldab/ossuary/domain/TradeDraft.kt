@@ -68,9 +68,9 @@ data class TradeDraft(
     val label: String get() = tradeLabel(name, createdAt)
 
     fun withGive(card: String): TradeDraft = if (card in give) this else copy(give = give + card, refusal = null)
-    fun withoutGive(card: String): TradeDraft = copy(give = give - card)
+    fun withoutGive(card: String): TradeDraft = copy(give = give - card, refusal = null)
     fun withGet(entry: GetEntry): TradeDraft = copy(get = get + entry, refusal = null)
-    fun withoutGet(entryId: String): TradeDraft = copy(get = get.filterNot { it.id == entryId })
+    fun withoutGet(entryId: String): TradeDraft = copy(get = get.filterNot { it.id == entryId }, refusal = null)
 
     fun withCash(side: Side, sek: Long): TradeDraft {
         require(sek >= 0) { "cash is never negative" }
@@ -119,11 +119,13 @@ data class TradeDraft(
 
 val CompletedTrade.label: String get() = tradeLabel(name, completedAt)
 
-/** A completed Trade's totals from its frozen Trade values. */
-fun CompletedTrade.totals(rates: Rates?): TradeTotals {
+/** A completed Trade's totals from its frozen Trade values; a side is approximate while any of its [cards] is Unconfirmed. */
+fun CompletedTrade.totals(rates: Rates?, cards: List<Card> = emptyList()): TradeTotals {
+    val byUuid = cards.associateBy { it.uuid }
     fun side(s: Side, cash: Long): SideTotal {
         val cs = side(s)
-        return SideTotal(Total(round2(cs.sumOf { it.valueEur ?: 0.0 }), cs.any { it.valueApprox }), cash, cs.size)
+        val approx = cs.any { it.valueApprox || byUuid[it.card]?.let { c -> c.status != Status.CONFIRMED } == true }
+        return SideTotal(Total(round2(cs.sumOf { it.valueEur ?: 0.0 }), approx), cash, cs.size)
     }
     return totals(side(Side.GIVE, giveCashSek), side(Side.GET, getCashSek), rates)
 }

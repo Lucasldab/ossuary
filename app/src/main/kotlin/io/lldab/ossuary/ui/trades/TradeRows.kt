@@ -5,6 +5,7 @@ import io.lldab.ossuary.domain.Card
 import io.lldab.ossuary.domain.CompletedTrade
 import io.lldab.ossuary.domain.Finish
 import io.lldab.ossuary.domain.Money
+import io.lldab.ossuary.domain.Side
 import io.lldab.ossuary.domain.TradeDraft
 import io.lldab.ossuary.domain.label
 import io.lldab.ossuary.domain.totals
@@ -22,13 +23,13 @@ fun tradeRows(state: CollectionState): List<TradeRow> {
     }
     val done = state.trades.map { t ->
         TradeRow(t.uuid, t.label, "completed ${Money.day(t.completedAt)}" + if (t.pending) " · waiting for hearth" else "",
-            t.totals(state.rates).differenceText(state.rates))
+            t.totals(state.rates, state.cards).differenceText(state.rates))
     }
     return drafts + done
 }
 
-/** Cards that can join [trade]'s Give side, name containing [query]: owned, on no Trade's Give side; most valuable first. */
-fun givable(state: CollectionState, trade: String, query: String): List<Card> {
+/** Cards that can join a Trade's Give side, name containing [query]: owned, on no Trade's Give side; most valuable first. */
+fun givable(state: CollectionState, query: String): List<Card> {
     val taken = TradeDraft.givenElsewhere(state.drafts)
     val q = query.trim().lowercase()
     return state.owned
@@ -36,8 +37,15 @@ fun givable(state: CollectionState, trade: String, query: String): List<Card> {
         .sortedWith(compareByDescending<Card> { it.priceEur ?: -1.0 }.thenBy { it.name ?: "￿" })
 }
 
-/** hearth undoes a Trade only on the day it completed, and only once it has it. */
-fun canUndo(t: CompletedTrade, now: String): Boolean = !t.pending && t.completedAt.take(10) == now.take(10)
+/**
+ * hearth undoes a Trade only on the day it completed, only once it has it, and only while every Get Card is
+ * still here: owned and not on any open Trade's Give side.
+ */
+fun canUndo(t: CompletedTrade, state: CollectionState, now: String): Boolean {
+    if (t.pending || t.completedAt.take(10) != now.take(10)) return false
+    val taken = TradeDraft.givenElsewhere(state.drafts)
+    return t.side(Side.GET).all { tc -> state.card(tc.card)?.let { it.goneAt == null && it.uuid !in taken } == true }
+}
 
 /** "Dross Harvester · MH3 #250 · foil · LP". */
 fun cardLine(c: Card): String = listOfNotNull(

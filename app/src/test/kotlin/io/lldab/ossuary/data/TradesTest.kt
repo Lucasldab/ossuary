@@ -187,6 +187,29 @@ class TradesTest {
         assertNull(state().scanTrade)
     }
 
+    @Test fun aRefusedTradeIsNotTheScanTargetAgain() = runTest {
+        owned()
+        hearth.refuse = { c -> if (c is Command.CompleteTrade) "Dross Harvester (MH3 #250) is already gone" else null }
+        val t = collection.newTrade()
+        collection.give(t, "c1")
+        collection.setScanTrade(t)
+        collection.complete(t)
+        collection.sync()
+        assertTrue(state().draft(t)!!.open)
+        assertNull(state().scanTrade)
+    }
+
+    @Test fun addGetOnASentTradeReturnsFalse() = runTest {
+        owned()
+        val t = collection.newTrade()
+        assertTrue(collection.addGet(t, optDraft(), 1))
+        collection.give(t, "c1")
+        hearth.reachable = false
+        collection.complete(t)
+        assertFalse(collection.addGet(t, optDraft(), 1))
+        assertFalse(collection.addGet("nope", optDraft(), 1))
+    }
+
     @Test fun getEntriesKeepD7() = runTest {
         val t = collection.newTrade()
         collection.addGet(t, optDraft(Status.UNCONFIRMED), 1)
