@@ -259,6 +259,11 @@ class Notifier(
         }
     }
 
+    /** Runs [act] (false: it did nothing, no snackbar), then says [message] with no Undo. */
+    fun done(message: String, act: suspend () -> Boolean) {
+        scope.launch { if (withContext(NonCancellable) { act() }) say(message) }
+    }
+
     private val pending = mutableStateSetOf<String>()
 
     /** True while any [deferred] action waits: a plain message would replace its Undo. */

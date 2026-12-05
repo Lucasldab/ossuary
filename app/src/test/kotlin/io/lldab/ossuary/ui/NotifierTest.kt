@@ -41,6 +41,20 @@ class NotifierTest {
         scope.cancel()
     }
 
+    @Test fun doneSaysAPlainMessageWithoutUndoOnlyWhenTheActionDidSomething() = runTest {
+        val host = SnackbarHostState()
+        val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler) + Job())
+        val n = Notifier(host, scope)
+        var acts = 0
+        n.done("Removed") { acts++; false }
+        assertNull(host.currentSnackbarData)
+        n.done("Removed") { acts++; true }
+        assertEquals(2, acts)
+        assertEquals("Removed", host.currentSnackbarData!!.visuals.message)
+        assertNull(host.currentSnackbarData!!.visuals.actionLabel)
+        scope.cancel()
+    }
+
     @Test fun dismissingDoesNotUndoAndANewOneReplacesTheOld() = runTest {
         val host = SnackbarHostState()
         val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler) + Job())

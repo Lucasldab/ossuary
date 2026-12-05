@@ -101,8 +101,9 @@ class TradeRowsTest {
         val cs = listOf(alike("o1"), alike("o2"))
         val d = TradeDraft(uuid = "t", createdAt = "2026-12-05T10:00:00").withGive("o1").withGive("o2").withGive("gone-uuid")
         val rows = giveRows(d, CollectionState(cards = cs, drafts = listOf(d)))
-        assertEquals("o2", longPressGive(rows[0]))
-        assertEquals("gone-uuid", longPressGive(rows[1]))
+        assertEquals(GiveRemoval("o2", "Removed 1× Opt", undo = true), giveRemoval(rows[0]))
+        // no Card to put back: a plain "Removed", no Undo
+        assertEquals(GiveRemoval("gone-uuid", "Removed", undo = false), giveRemoval(rows[1]))
     }
 
     @Test fun removedTextNamesTheOneCard() {

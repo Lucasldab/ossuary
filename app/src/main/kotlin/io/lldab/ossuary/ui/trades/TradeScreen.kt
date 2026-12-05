@@ -108,9 +108,14 @@ private fun OpenView(container: AppContainer, state: CollectionState, d: TradeDr
     fun edit(change: (TradeDraft) -> TradeDraft) { scope.launch { container.collection.editTrade(d.uuid, change) } }
     fun giveTitle(row: GiveRow) = row.cards.firstOrNull()?.let { "${row.cards.size}× ${it.name ?: "Unidentified Card"}" } ?: "A Card no longer in the Collection"
     fun givePrice(row: GiveRow) = if (row.cards.isEmpty()) Money.noPrice() else Money.totalParts(Money.total(row.cards), state.rates)
+    fun removeOne(row: GiveRow) {
+        val r = giveRemoval(row)
+        if (r.undo) notifier.removedGive(container, d.uuid, listOf(r.card), r.message)
+        else notifier.done(r.message) { container.collection.editTrade(d.uuid) { it.withoutGive(r.card) } }
+    }
     fun giveTap(row: GiveRow) {
-        // no Card to open a sheet on: a tap removes the line, with Undo
-        if (row.cards.isEmpty()) notifier.removedGive(container, d.uuid, listOf(row.missing!!)) else sheet = "give:${row.key}"
+        // no Card to open a sheet on: a tap removes the line
+        if (row.cards.isEmpty()) removeOne(row) else sheet = "give:${row.key}"
     }
     fun getPrice(e: GetEntry) = e.price(state.rates)?.let { Money.parts(it.eur * e.quantity, it.approx, state.rates) } ?: Money.noPrice()
     fun getImage(e: GetEntry, small: Boolean) = e.draft.printing?.scryfallId?.let { container.imageUrl(it, small) }
@@ -141,11 +146,7 @@ private fun OpenView(container: AppContainer, state: CollectionState, d: TradeDr
             tileRows(give, { it.key }) { row, m ->
                 val first = row.cards.firstOrNull()
                 CardTile(giveTitle(row), givePrice(row).eur, first?.let { container.cardImage(it, small = false) },
-                    if (!d.open) m else m.combinedClickable(onClick = { giveTap(row) }, onLongClick = {
-                        val last = row.cards.lastOrNull()
-                        notifier.removedGive(container, d.uuid, listOf(longPressGive(row)),
-                            last?.let { removedText("1× ${it.name ?: "Unidentified Card"}") } ?: "Removed")
-                    }))
+                    if (!d.open) m else m.combinedClickable(onClick = { giveTap(row) }, onLongClick = { removeOne(row) }))
             }
         } else {
             items(give, key = { it.key }) { row ->
