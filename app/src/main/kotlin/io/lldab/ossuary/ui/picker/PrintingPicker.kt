@@ -87,7 +87,7 @@ fun PrintingPicker(
                     NameSearchField(names, onPick = { chosenName = it })
                     return@Column
                 }
-                SlimField(filter, { filter = it }, "Set code", Modifier.fillMaxWidth())
+                SlimField(filter, { filter = it }, "Set code", Modifier.fillMaxWidth(), prompt = "› ")
                 when (val l = load) {
                     Load.Loading -> Text("Asking hearth…", color = OnSurfaceMuted)
                     is Load.Failed -> Text(l.why, color = MaterialTheme.colorScheme.error)

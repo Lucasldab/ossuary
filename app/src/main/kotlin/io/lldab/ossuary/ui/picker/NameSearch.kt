@@ -33,7 +33,7 @@ fun NameSearchField(names: List<String>, onPick: (String) -> Unit, modifier: Mod
     Column(modifier) {
         SlimField(
             query, { query = it }, if (emphasised) "Can't read it? Search by name" else "Search by name",
-            Modifier.fillMaxWidth(), textColor = if (emphasised) Violet else Color.Unspecified,
+            Modifier.fillMaxWidth(), prompt = "› ", textColor = if (emphasised) Violet else Color.Unspecified,
         )
         // Filtering 30k names on the main thread for every keystroke, while the camera
         // analysis kept the other cores busy, dropped and misplaced typed letters on the

@@ -1,5 +1,7 @@
 package io.lldab.ossuary.ui.scan
 
+import io.lldab.ossuary.ui.MenuChip
+import io.lldab.ossuary.ui.TermButton
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -16,13 +18,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
@@ -177,10 +177,9 @@ fun ScanScreen(container: AppContainer) {
         }
         Column(Modifier.fillMaxWidth().background(Background.copy(alpha = 0.85f)).padding(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                OneLine("New Cards go to", style = MaterialTheme.typography.labelMedium)
-                LocationMenu(state.locations, state.defaultLocation, onSelect = { uuid ->
+                                LocationMenu(state.locations, state.defaultLocation, onSelect = { uuid ->
                     uuid?.let { scope.launch { container.collection.setDefaultLocation(it) } }
-                }, allowAll = false, onNew = { newLocation = true })
+                }, allowAll = false, onNew = { newLocation = true }, prefix = "to")
             }
             val openTrades = state.drafts.filter { it.open }
             if (openTrades.isNotEmpty()) {
@@ -194,7 +193,7 @@ fun ScanScreen(container: AppContainer) {
                         OneLine("Scans go to the Get side of", style = MaterialTheme.typography.labelMedium)
                         var open by remember { mutableStateOf(false) }
                         Box {
-                            TextButton(onClick = { open = true }) { OneLine("${state.draft(state.scanTrade!!)?.label ?: "a Trade"} ▾") }
+                            MenuChip("to: ${state.draft(state.scanTrade!!)?.label ?: "a Trade"} ▾") { open = true }
                             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                                 for (t in openTrades) DropdownMenuItem(text = { Text(t.label) }, onClick = {
                                     open = false
@@ -224,7 +223,7 @@ fun ScanScreen(container: AppContainer) {
     }
 
     val s = sheet ?: return
-    ModalBottomSheet(onDismissRequest = { close() }) {
+    ModalBottomSheet(onDismissRequest = { close() }, shape = androidx.compose.ui.graphics.RectangleShape) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 CardImage(s.printing?.let { container.imageUrl(it.scryfallId) }, Modifier.size(width = 110.dp, height = 153.dp))
@@ -257,7 +256,7 @@ fun ScanScreen(container: AppContainer) {
             if (location == null && state.scanTrade == null) Text("Sync with hearth first: there is no Location yet.", color = MaterialTheme.colorScheme.error)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val trade = state.scanTrade
-                Button(enabled = (trade != null || location != null) && !s.loading && !adding, onClick = {
+                TermButton(if (trade != null) s.tradeLabel else s.addLabel, primary = true, enabled = (trade != null || location != null) && !s.loading && !adding, onClick = {
                     adding = true
                     scope.launch {
                         var added = true
@@ -274,8 +273,8 @@ fun ScanScreen(container: AppContainer) {
                             else "Added ${s.quantity}× ${s.name}" + (if (trade != null) " to the Get side" else "") +
                                 if (s.confirms) "" else " (Unconfirmed)")
                     }
-                }) { Text(if (trade != null) s.tradeLabel else s.addLabel) }
-                OutlinedButton(enabled = !s.loading, onClick = { picking = true }) { Text("Change printing") }
+                })
+                TermButton("Change printing", { picking = true }, enabled = !s.loading)
             }
         }
     }

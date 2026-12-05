@@ -1,5 +1,7 @@
 package io.lldab.ossuary.ui.trades
 
+import io.lldab.ossuary.ui.LocalNotifier
+import io.lldab.ossuary.ui.TermButton
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -14,9 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -53,7 +53,7 @@ import io.lldab.ossuary.ui.theme.Bone
 import io.lldab.ossuary.ui.theme.OnSurfaceMuted
 import kotlinx.coroutines.launch
 
-private enum class Ask { COMPLETE, DELETE, UNDO }
+private enum class Ask { UNDO }
 
 /** One Trade: open (editable) or completed (its frozen Trade values). Gone from both (deleted, undone): back. */
 @Composable
@@ -97,7 +97,7 @@ private fun CashField(sek: Long, enabled: Boolean, onChange: (Long) -> Unit) {
 private fun OpenView(container: AppContainer, state: CollectionState, d: TradeDraft, onScan: () -> Unit, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var picking by remember { mutableStateOf(false) }
-    var ask by remember { mutableStateOf<Ask?>(null) }
+    val notifier = LocalNotifier.current
     var sheet by remember { mutableStateOf<String?>(null) }
     val totals = d.totals(state.cards, state.rates)
     fun edit(change: (TradeDraft) -> TradeDraft) { scope.launch { container.collection.editTrade(d.uuid, change) } }
@@ -138,7 +138,7 @@ private fun OpenView(container: AppContainer, state: CollectionState, d: TradeDr
         }
         item {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(enabled = d.open, onClick = { picking = true }, modifier = Modifier.weight(1f)) { OneLine("Add from Collection") }
+                TermButton("Add from Collection", { picking = true }, enabled = d.open, modifier = Modifier.weight(1f))
                 CashField(d.giveCashSek, d.open) { v -> edit { it.withCash(Side.GIVE, v) } }
             }
         }
@@ -153,7 +153,7 @@ private fun OpenView(container: AppContainer, state: CollectionState, d: TradeDr
         }
         item {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(enabled = d.open, onClick = { scope.launch { container.collection.setScanTrade(d.uuid); onScan() } }, modifier = Modifier.weight(1f)) { OneLine("Scan Get side") }
+                TermButton("Scan Get side", { scope.launch { container.collection.setScanTrade(d.uuid); onScan() } }, enabled = d.open, modifier = Modifier.weight(1f))
                 CashField(d.getCashSek, d.open) { v -> edit { it.withCash(Side.GET, v) } }
             }
         }
@@ -164,8 +164,14 @@ private fun OpenView(container: AppContainer, state: CollectionState, d: TradeDr
         item {
             if (state.defaultLocation == null) Text("Sync with hearth first: there is no Location yet.", color = MaterialTheme.colorScheme.error)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(enabled = d.open && !d.isEmpty && state.defaultLocation != null, onClick = { ask = Ask.COMPLETE }) { Text("Complete") }
-                OutlinedButton(enabled = d.open, onClick = { ask = Ask.DELETE }) { Text("Delete Trade") }
+                TermButton("Complete", primary = true, enabled = d.open && !d.isEmpty && state.defaultLocation != null, onClick = {
+                    scope.launch { container.collection.complete(d.uuid) }
+                    notifier?.undoable("Trade completed") { container.collection.undoTrade(d.uuid) }
+                })
+                TermButton("Delete Trade", enabled = d.open, onClick = {
+                    scope.launch { container.collection.deleteTrade(d.uuid) }
+                    notifier?.undoable("Trade deleted") { container.collection.restoreTrade(d) }
+                })
             }
         }
     }
@@ -178,38 +184,17 @@ private fun OpenView(container: AppContainer, state: CollectionState, d: TradeDr
     }
 
     if (picking) GivePicker(state, d.uuid, onPick = { c -> picking = false; scope.launch { container.collection.give(d.uuid, c) } }, onDismiss = { picking = false })
-
-    when (ask) {
-        Ask.COMPLETE -> AlertDialog(
-            onDismissRequest = { ask = null },
-            title = { Text("Complete this Trade?") },
-            text = {
-                Text("Give side: ${counted(totals.give.count, "Card")} (they become Gone). Get side: ${counted(totals.get.count, "Card")}, into " +
-                    "${state.locationName(state.defaultLocation) ?: "the default Location"}. Each side's Trade value is frozen at today's Prices.")
-            },
-            confirmButton = { TextButton(onClick = { ask = null; scope.launch { container.collection.complete(d.uuid) } }) { Text("Complete") } },
-            dismissButton = { TextButton(onClick = { ask = null }) { Text("Cancel") } },
-        )
-        Ask.DELETE -> AlertDialog(
-            onDismissRequest = { ask = null },
-            title = { Text("Delete this Trade?") },
-            text = { Text("It was never sent: no Card changes.") },
-            confirmButton = { TextButton(onClick = { ask = null; scope.launch { container.collection.deleteTrade(d.uuid) } }) { Text("Delete") } },
-            dismissButton = { TextButton(onClick = { ask = null }) { Text("Cancel") } },
-        )
-        else -> {}
-    }
 }
 
 @Composable
 private fun GivePicker(state: CollectionState, trade: String, onPick: (String) -> Unit, onDismiss: () -> Unit) {
     var query by remember { mutableStateOf("") }
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = onDismiss, shape = androidx.compose.ui.graphics.RectangleShape,
         title = { Text("Give side: pick a Card") },
         text = {
             androidx.compose.foundation.layout.Column {
-                SlimField(query, { query = it }, "Search by name", Modifier.fillMaxWidth())
+                SlimField(query, { query = it }, "Search by name", Modifier.fillMaxWidth(), prompt = "› ")
                 val rows = givable(state, query)
                 if (rows.isEmpty()) Text("No free Card matches.", Modifier.padding(8.dp), color = OnSurfaceMuted)
                 LazyColumn(Modifier.heightIn(max = 360.dp)) {
@@ -252,11 +237,11 @@ private fun CompletedView(container: AppContainer, state: CollectionState, t: Co
                 style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Bone)
         }
         item { Text("Trade values are the Prices of the day the Trade completed.", style = MaterialTheme.typography.labelSmall, color = OnSurfaceMuted) }
-        if (canUndo(t, state, localNow())) item { OutlinedButton(onClick = { ask = Ask.UNDO }) { Text("Undo Trade") } }
+        if (canUndo(t, state, localNow())) item { TermButton("Undo Trade", { ask = Ask.UNDO }) }
     }
     if (ask == Ask.UNDO) {
         AlertDialog(
-            onDismissRequest = { ask = null },
+            onDismissRequest = { ask = null }, shape = androidx.compose.ui.graphics.RectangleShape,
             title = { Text("Undo this Trade?") },
             text = { Text("The Give side comes back to the Collection and the Get side's Cards are discarded. Only possible on the day it completed.") },
             confirmButton = { TextButton(onClick = { ask = null; scope.launch { container.collection.undoTrade(t.uuid) } }) { Text("Undo") } },

@@ -1,5 +1,6 @@
 package io.lldab.ossuary.ui.trades
 
+import io.lldab.ossuary.ui.TermButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -7,7 +8,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -56,7 +56,7 @@ fun GiveSheet(
         return
     }
     val next = nextAlike(state, line)
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(onDismissRequest = onDismiss, shape = androidx.compose.ui.graphics.RectangleShape) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(cardLine(first), style = MaterialTheme.typography.titleMedium)
             Amount(Money.totalText(Money.total(line.cards), state.rates))
@@ -74,7 +74,7 @@ fun GiveSheet(
                 }
             }
             if (next == null) Text("No more alike Cards free in the Collection.", style = MaterialTheme.typography.labelSmall, color = OnSurfaceMuted)
-            OutlinedButton(onClick = { picking = true }) { Text("Change printing") }
+            TermButton("Change printing", { picking = true })
             Text("Changes these Cards in the Collection too.", style = MaterialTheme.typography.labelSmall, color = OnSurfaceMuted)
             TextButton(onClick = onDismiss) { Text("Done") }
         }
@@ -100,7 +100,7 @@ fun GetSheet(container: AppContainer, trade: TradeDraft, entryId: String, onDism
         return
     }
     fun edit(change: (GetEntry) -> GetEntry) { scope.launch { container.collection.editTrade(trade.uuid) { it.withGetEntry(e.id, change) } } }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(onDismissRequest = onDismiss, shape = androidx.compose.ui.graphics.RectangleShape) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(getLineText(e), style = MaterialTheme.typography.titleMedium)
             Amount(e.price(state.rates)?.let { (if (it.approx) "≈" else "") + Money.both(it.eur * e.quantity, state.rates) } ?: "no price", softWrap = false)
@@ -108,7 +108,7 @@ fun GetSheet(container: AppContainer, trade: TradeDraft, entryId: String, onDism
                 Stepper(e.quantity, minusEnabled = e.quantity > 1, plusEnabled = e.quantity < 99,
                     onMinus = { edit { it.withQuantity(it.quantity - 1) } }, onPlus = { edit { it.withQuantity(it.quantity + 1) } })
             }
-            OutlinedButton(onClick = { picking = true }) { Text("Change printing") }
+            TermButton("Change printing", { picking = true })
             ChoiceRow(e.draft.printing?.finishOptions ?: Finish.entries.toList(), e.draft.finish, { it.label }) { f -> edit { it.withFinish(f) } }
             ChoiceRow(Condition.entries.toList(), e.draft.condition, { it.name }) { c -> edit { it.withCondition(c) } }
             TextButton(onClick = onDismiss) { Text("Done") }

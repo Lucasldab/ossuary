@@ -2,6 +2,18 @@ package io.lldab.ossuary.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import io.lldab.ossuary.ui.theme.OnBackground
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,7 +28,6 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.height
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.style.TextOverflow
@@ -27,7 +38,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -118,6 +128,7 @@ fun SlimField(
     maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
     isError: Boolean = false,
     textColor: Color = Color.Unspecified,
+    prompt: String? = null,
 ) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
@@ -138,21 +149,77 @@ fun SlimField(
                     .border(1.dp, border, MaterialTheme.shapes.small).padding(horizontal = 10.dp, vertical = 8.dp),
                 contentAlignment = if (singleLine) Alignment.CenterStart else Alignment.TopStart,
             ) {
-                if (value.isEmpty()) Text(placeholder, style = text, color = OnSurfaceMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                inner()
+                Row {
+                    if (prompt != null) Text(prompt, Modifier.clearAndSetSemantics {}, style = text, color = OnSurfaceMuted, softWrap = false)
+                    Box(Modifier.weight(1f)) {
+                        if (value.isEmpty()) Text(placeholder, style = text, color = OnSurfaceMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        inner()
+                    }
+                }
             }
         },
     )
 }
 
-/** A small chip-like button for a row of menus: one line, never wraps. */
+/** A menu button that reads as text (`loc: All ▾`): one line, never wraps. */
 @Composable
 fun MenuChip(label: String, onClick: () -> Unit) {
-    OutlinedButton(
-        onClick = onClick, modifier = Modifier.height(32.dp), contentPadding = PaddingValues(horizontal = 10.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-    ) { Text(label, style = MaterialTheme.typography.labelMedium, softWrap = false, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    Box(Modifier.heightIn(min = 36.dp).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 8.dp), contentAlignment = Alignment.CenterStart) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = OnBackground, softWrap = false, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 }
+
+/** A terminal button: `[ label ]`, violet when [primary], bone otherwise, muted when disabled. */
+@Composable
+fun TermButton(label: String, onClick: () -> Unit, enabled: Boolean = true, primary: Boolean = false, modifier: Modifier = Modifier) {
+    val color = when {
+        !enabled -> OnSurfaceMuted.copy(alpha = 0.5f)
+        primary -> MaterialTheme.colorScheme.primary
+        else -> Bone
+    }
+    val style = MaterialTheme.typography.labelLarge
+    // the brackets are drawn text outside the semantics, so the node's text is exactly the label
+    Row(
+        modifier.heightIn(min = 40.dp).clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("[ ", Modifier.clearAndSetSemantics {}, style = style, color = color, softWrap = false)
+        Text(label, style = style, color = color, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        Text(" ]", Modifier.clearAndSetSemantics {}, style = style, color = color, softWrap = false)
+    }
+}
+
+/** One option of a toggle row: a violet block with dark text when selected, plain text otherwise. */
+@Composable
+fun TextToggle(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier.heightIn(min = 32.dp)
+            .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
+            .clickable(role = Role.RadioButton, onClick = onClick).padding(horizontal = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false,
+            color = if (selected) MaterialTheme.colorScheme.onPrimary else OnBackground)
+    }
+}
+
+/** A hairline between rows. */
+@Composable
+fun Hairline() {
+    HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+}
+
+/** Shows a snackbar with Undo for an action that already happened; the undo runs only on a tap. */
+class Notifier(private val host: SnackbarHostState, private val scope: CoroutineScope) {
+    fun undoable(message: String, onUndo: suspend () -> Unit) {
+        scope.launch {
+            host.currentSnackbarData?.dismiss()
+            if (host.showSnackbar(message, actionLabel = "Undo", duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) onUndo()
+        }
+    }
+}
+
+val LocalNotifier = staticCompositionLocalOf<Notifier?> { null }
 
 /**
  * A row of two fixed lines: [title] and [eur] on the first, [meta] and [sek] on the second. The texts yield
@@ -167,7 +234,8 @@ fun CardRow(
     modifier: Modifier = Modifier,
     trailing: @Composable (() -> Unit)? = null,
 ) {
-    Row(modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(modifier.fillMaxWidth()) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.Bottom) {
                 OneLine(title, Modifier.weight(1f), MaterialTheme.typography.bodyMedium)
@@ -179,6 +247,8 @@ fun CardRow(
             }
         }
         trailing?.invoke()
+    }
+    Hairline()
     }
 }
 
@@ -201,11 +271,12 @@ fun LocationMenu(
     onSelect: (String?) -> Unit,
     allowAll: Boolean,
     onNew: (() -> Unit)?,
+    prefix: String = "loc",
 ) {
     var open by remember { mutableStateOf(false) }
-    val label = locations.find { it.uuid == selected }?.name ?: if (allowAll) "All Locations" else "No Location"
+    val label = locations.find { it.uuid == selected }?.name ?: if (allowAll) "All" else "No Location"
     Box {
-        MenuChip("$label ▾") { open = true }
+        MenuChip("$prefix: $label ▾") { open = true }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             if (allowAll) DropdownMenuItem(text = { Text("All Locations") }, onClick = { open = false; onSelect(null) })
             for (loc in locations) {
@@ -220,7 +291,7 @@ fun LocationMenu(
 fun NewLocationDialog(onDismiss: () -> Unit, onCreate: (String) -> Unit) {
     var name by remember { mutableStateOf("") }
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = onDismiss, shape = RectangleShape,
         title = { Text("New Location") },
         text = { OutlinedTextField(name, { name = it }, singleLine = true, placeholder = { Text("Deck box, Trade binder…") }) },
         confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { onCreate(name) }) { Text("Create") } },
@@ -231,8 +302,8 @@ fun NewLocationDialog(onDismiss: () -> Unit, onCreate: (String) -> Unit) {
 /** One choice among a few (Finish, condition): a row of chips. */
 @Composable
 fun <T> ChoiceRow(options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (o in options) FilterChip(selected = o == selected, onClick = { onSelect(o) }, label = { Text(label(o)) })
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        for (o in options) TextToggle(label(o), o == selected, { onSelect(o) })
     }
 }
 

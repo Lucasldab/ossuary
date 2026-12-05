@@ -1,5 +1,6 @@
 package io.lldab.ossuary.ui.collection
 
+import io.lldab.ossuary.ui.TextToggle
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -14,7 +15,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Icon
@@ -108,16 +108,14 @@ fun CollectionScreen(container: AppContainer, onOpenSettings: () -> Unit = {}) {
             LocationMenu(state.locations, location, onSelect = { location = it }, allowAll = true, onNew = { newLocation = true })
             SortMenu(sort) { sort = it }
         }
-        SlimField(query, { query = it }, "Search: name, t:, id<=, s:", Modifier.fillMaxWidth().padding(top = 6.dp))
+        SlimField(query, { query = it }, "Search: name, t:, id<=, s:", Modifier.fillMaxWidth().padding(top = 6.dp), prompt = "› ")
         unknownText(search)?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = OnSurfaceMuted) }
         val choice = readId(query)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            for (letter in "WUBRGC") FilterChip(
-                selected = choice?.letters?.contains(letter) == true,
-                onClick = { query = writeId(query, toggleId(choice, letter, idMode)) },
-                label = { Text(letter.toString(), style = MaterialTheme.typography.labelMedium) },
-                modifier = Modifier.height(32.dp),
+            for (letter in "WUBRGC") TextToggle(
+                letter.toString(), choice?.letters?.contains(letter) == true,
+                { query = writeId(query, toggleId(choice, letter, idMode)) },
             )
             TextButton(onClick = {
                 if (choice != null) query = writeId(query, choice.copy(mode = choice.mode.next())) else idMode = idMode.next()
@@ -148,7 +146,7 @@ fun CollectionScreen(container: AppContainer, onOpenSettings: () -> Unit = {}) {
 private fun SortMenu(sort: Sort, onSelect: (Sort) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        MenuChip("${sort.label} ▾") { open = true }
+        MenuChip("sort: ${sort.label.lowercase()} ▾") { open = true }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             for (s in Sort.entries) DropdownMenuItem(text = { Text(s.label) }, onClick = { open = false; onSelect(s) })
         }

@@ -9,6 +9,13 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import io.lldab.ossuary.ui.LocalNotifier
+import io.lldab.ossuary.ui.Notifier
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -44,9 +51,14 @@ class MainActivity : ComponentActivity() {
                 val container = rememberContainer()
                 val state by container.state.collectAsState()
                 val nav = rememberNavController()
+                val snackbar = remember { SnackbarHostState() }
+                val scope = rememberCoroutineScope()
+                val notifier = remember { Notifier(snackbar, scope) }
                 val current by nav.currentBackStackEntryAsState()
                 val route = current?.destination?.route
+                CompositionLocalProvider(LocalNotifier provides notifier) {
                 Scaffold(
+                    snackbarHost = { SnackbarHost(snackbar) },
                     topBar = {
                         Box(Modifier.statusBarsPadding()) {
                             HearthBanner(state, onOpenSettings = { nav.navigate("settings") { launchSingleTop = true } })
@@ -88,6 +100,7 @@ class MainActivity : ComponentActivity() {
                         composable("review") { io.lldab.ossuary.ui.review.ReviewScreen(container) }
                         composable("settings") { SettingsScreen(container) }
                     }
+                }
                 }
             }
         }

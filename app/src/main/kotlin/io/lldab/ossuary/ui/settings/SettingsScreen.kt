@@ -1,13 +1,12 @@
 package io.lldab.ossuary.ui.settings
 
+import io.lldab.ossuary.ui.TermButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,7 +50,7 @@ fun SettingsScreen(container: AppContainer) {
         )
         problem?.let { Text(it, color = ErrorRed) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = {
+            TermButton("Save", primary = true, onClick = {
                 val url = Urls.normaliseServer(server)
                 if (url == null) {
                     problem = "Not an http(s) address"
@@ -69,8 +68,8 @@ fun SettingsScreen(container: AppContainer) {
                         container.collection.sync()
                     }
                 }
-            }) { Text("Save") }
-            OutlinedButton(onClick = { scope.launch { container.collection.sync() } }) { Text("Sync now") }
+            })
+            TermButton("Sync now", { scope.launch { container.collection.sync() } })
         }
         Text(
             when (state.hearth) {

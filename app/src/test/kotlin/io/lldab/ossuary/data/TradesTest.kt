@@ -169,6 +169,21 @@ class TradesTest {
         assertNull(state().draft(t))
     }
 
+    @Test fun aDeletedTradeComesBackWithTheSameContents() = runTest {
+        owned()
+        val t = collection.newTrade()
+        collection.give(t, "c1")
+        collection.addGet(t, optDraft(), 2)
+        collection.editTrade(t) { it.copy(name = "Erik") }
+        val d = state().draft(t)!!
+        collection.deleteTrade(t)
+        assertNull(state().draft(t))
+        collection.restoreTrade(d)
+        assertEquals(d, state().draft(t))
+        collection.restoreTrade(d.copy(name = "other"))
+        assertEquals("Erik", state().draft(t)!!.name)
+    }
+
     @Test fun undoBringsTheGiveSideBack() = runTest {
         owned()
         val t = collection.newTrade()

@@ -226,6 +226,13 @@ class CardCollection(
         }
     }
 
+    /** Put back an open Trade [deleteTrade] removed, with the same uuid and contents; a no-op when that uuid exists again. */
+    suspend fun restoreTrade(d: TradeDraft) {
+        db.withTransaction {
+            if (d.open && dao.tradeDraft(d.uuid) == null) dao.putTradeDraft(TradeDraftRow.of(d))
+        }
+    }
+
     /**
      * Send an open Trade to hearth as one command; its Get side goes to the default Location. It shows as
      * completed at once (overlay) and opens again with hearth's reason if hearth refuses it. False when the
