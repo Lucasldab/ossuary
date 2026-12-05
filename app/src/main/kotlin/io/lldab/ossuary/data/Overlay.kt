@@ -2,21 +2,25 @@ package io.lldab.ossuary.data
 
 import io.lldab.ossuary.domain.Card
 import io.lldab.ossuary.domain.Command
+import io.lldab.ossuary.domain.CompletedTrade
 import io.lldab.ossuary.domain.Location
 import io.lldab.ossuary.domain.Money
 import io.lldab.ossuary.domain.NewCard
 import io.lldab.ossuary.domain.Printing
 import io.lldab.ossuary.domain.Rates
+import io.lldab.ossuary.domain.Side
 import io.lldab.ossuary.domain.Snapshot
 import io.lldab.ossuary.domain.Status
+import io.lldab.ossuary.domain.TradeCard
+import io.lldab.ossuary.domain.TradeSpec
 
 /**
  * A command hearth has not yet reflected in a snapshot, with what the screens need to
  * show it now: the Printing the user saw (hint) and when it was made (at).
  */
-data class Pending(val command: Command, val hint: Printing?, val at: String)
+data class Pending(val command: Command, val hint: Printing?, val at: String, val hints: Map<String, Printing> = emptyMap())
 
-data class View(val cards: List<Card>, val locations: List<Location>)
+data class View(val cards: List<Card>, val locations: List<Location>, val trades: List<CompletedTrade> = emptyList())
 
 /**
  * The snapshot with every pending command applied on top, in order: what the phone
@@ -27,6 +31,8 @@ data class View(val cards: List<Card>, val locations: List<Location>)
 fun overlay(snapshot: Snapshot, pending: List<Pending>): View {
     val cards = LinkedHashMap<String, Card>()
     snapshot.cards.forEach { cards[it.uuid] = it }
+    val trades = LinkedHashMap<String, CompletedTrade>()
+    snapshot.trades.forEach { trades[it.uuid] = it }
     val locations = snapshot.locations.toMutableList()
     val rates = snapshot.rates
     for (p in pending) {
@@ -42,10 +48,16 @@ fun overlay(snapshot: Snapshot, pending: List<Pending>): View {
             is Command.Gone -> cards.change(c.card) { it.copy(goneAt = p.at) }
             is Command.Discard -> cards.remove(c.card)
             is Command.AddLocation -> if (locations.none { it.uuid == c.location.uuid }) locations += c.location
-            is Command.CompleteTrade, is Command.UndoTrade -> Unit // Task 5
+            is Command.CompleteTrade -> if (c.trade.uuid !in trades) completed(c.trade, p, cards, rates)?.let { trades[it.uuid] = it }
+            is Command.UndoTrade -> trades.remove(c.trade)?.let { t ->
+                for (tc in t.cards) when (tc.side) {
+                    Side.GIVE -> cards[tc.card]?.let { cards[tc.card] = it.copy(goneAt = null, pending = true) }
+                    Side.GET -> cards.remove(tc.card)
+                }
+            }
         }
     }
-    return View(cards.values.toList(), locations)
+    return View(cards.values.toList(), locations, trades.values.sortedByDescending { it.completedAt })
 }
 
 private inline fun MutableMap<String, Card>.change(uuid: String, f: (Card) -> Card) {
@@ -67,5 +79,21 @@ private fun withPrinting(card: Card, p: Printing?, rates: Rates?, at: String): C
     return card.copy(
         name = p.name, set = p.set, number = p.number, scryfallId = p.scryfallId,
         priceEur = price?.eur, priceApprox = price?.approx ?: false, pricedAt = at,
+    )
+}
+
+/**
+ * A sent Trade as hearth will store it: Give side Gone, Get side added, values as shown now. hearth refuses
+ * a Trade with a Gone or unknown Give Card, so such a Trade changes nothing here either (null).
+ */
+private fun completed(t: TradeSpec, p: Pending, cards: MutableMap<String, Card>, rates: Rates?): CompletedTrade? {
+    val giving = t.give.map { cards[it]?.takeIf { c -> c.goneAt == null } ?: return null }
+    giving.forEach { cards[it.uuid] = it.copy(goneAt = p.at, pending = true) }
+    val getting = t.get.map { n -> added(n, p.hints[n.uuid], rates, p.at).also { cards[n.uuid] = it } }
+    return CompletedTrade(
+        uuid = t.uuid, name = t.name, note = t.note, giveCashSek = t.giveCashSek, getCashSek = t.getCashSek,
+        completedAt = p.at, pending = true,
+        cards = giving.map { TradeCard(it.uuid, Side.GIVE, it.priceEur, it.priceApprox) } +
+            getting.map { TradeCard(it.uuid, Side.GET, it.priceEur, it.priceApprox) },
     )
 }

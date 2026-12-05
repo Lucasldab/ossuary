@@ -2,6 +2,7 @@ package io.lldab.ossuary.data
 
 import io.lldab.ossuary.domain.Card
 import io.lldab.ossuary.domain.Command
+import io.lldab.ossuary.domain.CompletedTrade
 import io.lldab.ossuary.domain.Condition
 import io.lldab.ossuary.domain.Finish
 import io.lldab.ossuary.domain.Location
@@ -9,8 +10,11 @@ import io.lldab.ossuary.domain.NewCard
 import io.lldab.ossuary.domain.Prices
 import io.lldab.ossuary.domain.Printing
 import io.lldab.ossuary.domain.Rates
+import io.lldab.ossuary.domain.Side
 import io.lldab.ossuary.domain.Snapshot
 import io.lldab.ossuary.domain.Status
+import io.lldab.ossuary.domain.TradeCard
+import io.lldab.ossuary.domain.TradeSpec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -114,5 +118,50 @@ class OverlayTest {
         val v = overlay(snapshot, listOf(p(Command.Gone("k1", "nope"))))
         assertEquals(listOf(dross), v.cards)
         assertFalse(v.cards.single().pending)
+    }
+
+    private val opt = Printing("s9", "Opt", "xln", number = "65", prices = Prices(eur = "0.20"))
+    private val newOpt = NewCard("n1", "Opt", Status.CONFIRMED, Finish.NONFOIL, Condition.NM, "en", "loc-1", scryfallId = "s9")
+    private fun trade(give: List<String> = listOf("c1"), get: List<NewCard> = listOf(newOpt)) =
+        Command.CompleteTrade("k9", TradeSpec(uuid = "t1", name = "Erik", give = give, get = get, getCashSek = 50))
+
+    @Test fun aSentTradeShowsAtOnce() {
+        val v = overlay(snapshot, listOf(Pending(trade(), null, "2026-12-06T09:00:00", mapOf("n1" to opt))))
+        assertEquals("2026-12-06T09:00:00", v.cards.single { it.uuid == "c1" }.goneAt)
+        val got = v.cards.single { it.uuid == "n1" }
+        assertEquals(0.20, got.priceEur!!, 0.0)
+        assertTrue(got.pending)
+        val t = v.trades.single()
+        assertTrue(t.pending)
+        assertEquals("2026-12-06T09:00:00", t.completedAt)
+        assertEquals(50L, t.getCashSek)
+        assertEquals(listOf(TradeCard("c1", Side.GIVE, 1.36), TradeCard("n1", Side.GET, 0.20)), t.cards)
+    }
+
+    @Test fun aTradeWithAGoneOrUnknownGiveCardShowsNothing() {
+        val gone = snapshot.copy(cards = listOf(dross.copy(goneAt = "2026-12-05T20:00:00")))
+        val v = overlay(gone, listOf(p(trade())))
+        assertTrue(v.trades.isEmpty())
+        assertTrue(v.cards.none { it.uuid == "n1" })
+        assertTrue(overlay(snapshot, listOf(p(trade(give = listOf("nope"))))).trades.isEmpty())
+    }
+
+    @Test fun undoBringsTheGiveSideBackAndDropsTheGetSide() {
+        val done = CompletedTrade("t1", completedAt = "2026-12-06T08:00:00",
+            cards = listOf(TradeCard("c1", Side.GIVE, 1.36), TradeCard("n1", Side.GET, 0.20)))
+        val after = snapshot.copy(
+            cards = listOf(dross.copy(goneAt = "2026-12-06T08:00:00"), dross.copy(uuid = "n1", name = "Opt")),
+            trades = listOf(done),
+        )
+        val v = overlay(after, listOf(p(Command.UndoTrade("k10", "t1"))))
+        assertTrue(v.trades.isEmpty())
+        assertNull(v.cards.single { it.uuid == "c1" }.goneAt)
+        assertTrue(v.cards.none { it.uuid == "n1" })
+    }
+
+    @Test fun tradesAreNewestFirst() {
+        val old = CompletedTrade("t0", completedAt = "2026-12-01T10:00:00")
+        val v = overlay(snapshot.copy(trades = listOf(old)), listOf(Pending(trade(), null, "2026-12-06T09:00:00", mapOf("n1" to opt))))
+        assertEquals(listOf("t1", "t0"), v.trades.map { it.uuid })
     }
 }

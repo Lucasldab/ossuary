@@ -25,6 +25,9 @@ android {
         buildConfigField("String", "DEFAULT_TOKEN", "\"\"")
     }
 
+    // Room's exported schemas as debug assets: Robolectric unit tests only see the app variant's assets, and StoreMigrationTest needs them (release builds do not carry them).
+    sourceSets.getByName("debug").assets.srcDir("$projectDir/schemas")
+
     testOptions {
         unitTests.isIncludeAndroidResources = true
     }
@@ -154,4 +157,5 @@ dependencies {
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.junit)
     testImplementation(libs.androidx.test.core)
+    testImplementation(libs.room.testing)
 }

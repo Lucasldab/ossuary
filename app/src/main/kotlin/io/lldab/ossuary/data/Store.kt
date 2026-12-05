@@ -1,6 +1,7 @@
 package io.lldab.ossuary.data
 
 import android.content.Context
+import androidx.room.AutoMigration
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -15,7 +16,10 @@ import androidx.room.Upsert
 import io.lldab.ossuary.domain.Command
 import io.lldab.ossuary.domain.OssuaryJson
 import io.lldab.ossuary.domain.Printing
+import io.lldab.ossuary.domain.TradeDraft
 import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 
 /** hearth's latest /api/collection answer, as it came (one row). */
 @Entity(tableName = "snapshot")
@@ -31,24 +35,34 @@ data class OutboxRow(
     val id: String,
     val json: String,
     val hint: String?,
+    val hints: String? = null,
     val summary: String,
     val at: String,
     val sent: Boolean = false,
 ) {
     fun command(): Command = OssuaryJson.decodeFromString(Command.serializer(), json)
 
-    fun pending(): Pending = Pending(command(), hint?.let { OssuaryJson.decodeFromString(Printing.serializer(), it) }, at)
+    fun pending(): Pending = Pending(
+        command(),
+        hint?.let { OssuaryJson.decodeFromString(Printing.serializer(), it) },
+        at,
+        hints?.let { OssuaryJson.decodeFromString(HINTS, it) } ?: emptyMap(),
+    )
 
     companion object {
-        fun of(command: Command, hint: Printing?, summary: String, at: String) = OutboxRow(
+        fun of(command: Command, hint: Printing?, summary: String, at: String, hints: Map<String, Printing> = emptyMap()) = OutboxRow(
             id = command.id,
             json = OssuaryJson.encodeToString(Command.serializer(), command),
             hint = hint?.let { OssuaryJson.encodeToString(Printing.serializer(), it) },
+            hints = hints.takeIf { it.isNotEmpty() }?.let { OssuaryJson.encodeToString(HINTS, it) },
             summary = summary,
             at = at,
         )
     }
 }
+
+/** Each new Card's Printing, by Card uuid, for a command adding several different Cards (a Trade's Get side). */
+private val HINTS = MapSerializer(String.serializer(), Printing.serializer())
 
 /** A command hearth refused, listed in Review with hearth's reason until dismissed. */
 @Entity(tableName = "refusals")
@@ -56,6 +70,16 @@ data class RefusalRow(@PrimaryKey val id: String, val card: String?, val summary
 
 @Entity(tableName = "kv")
 data class KvRow(@PrimaryKey val key: String, val value: String)
+
+/** A Trade being put together (TradeDraft): only on this phone; Complete turns it into one command. */
+@Entity(tableName = "trade_drafts")
+data class TradeDraftRow(@PrimaryKey val uuid: String, val json: String) {
+    fun draft(): TradeDraft = OssuaryJson.decodeFromString(TradeDraft.serializer(), json)
+
+    companion object {
+        fun of(d: TradeDraft) = TradeDraftRow(d.uuid, OssuaryJson.encodeToString(TradeDraft.serializer(), d))
+    }
+}
 
 @Dao
 interface StoreDao {
@@ -104,9 +128,29 @@ interface StoreDao {
 
     @Upsert
     suspend fun put(row: KvRow)
+
+    @Query("SELECT * FROM trade_drafts")
+    fun tradeDrafts(): Flow<List<TradeDraftRow>>
+
+    @Query("SELECT * FROM trade_drafts")
+    suspend fun allTradeDrafts(): List<TradeDraftRow>
+
+    @Query("SELECT * FROM trade_drafts WHERE uuid = :uuid")
+    suspend fun tradeDraft(uuid: String): TradeDraftRow?
+
+    @Upsert
+    suspend fun putTradeDraft(row: TradeDraftRow)
+
+    @Query("DELETE FROM trade_drafts WHERE uuid IN (:uuids)")
+    suspend fun deleteTradeDrafts(uuids: List<String>)
 }
 
-@Database(entities = [SnapshotRow::class, OutboxRow::class, RefusalRow::class, KvRow::class], version = 1, exportSchema = true)
+@Database(
+    entities = [SnapshotRow::class, OutboxRow::class, RefusalRow::class, KvRow::class, TradeDraftRow::class],
+    version = 2,
+    exportSchema = true,
+    autoMigrations = [AutoMigration(from = 1, to = 2)],   // v0.2: trade_drafts, outbox.hints
+)
 abstract class OssuaryDb : RoomDatabase() {
     abstract fun dao(): StoreDao
 
