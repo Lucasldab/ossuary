@@ -65,6 +65,15 @@ class HttpHearthTest {
         assertFalse(c.commander)
     }
 
+    @Test fun emptyColoursAreColourlessNotUnknown() = runTest {
+        answer(200, """{"cards":[
+            {"uuid":"c1","status":"confirmed","location":"l","scanned_at":"2026-12-05T13:31:00","colors":[],"color_identity":[]}],
+            "locations":[],"rates":null,"scan_location":"l"}""")
+        val a = hearth.collection().cards.single()
+        assertEquals(emptyList<String>(), a.colors)
+        assertEquals(emptyList<String>(), a.colorIdentity)
+    }
+
     @Test fun collection() = runTest {
         answer(200, """{"cards":[{"uuid":"c1","status":"confirmed","name":"Dross Harvester","set":"mh3","number":"250",
             "scryfall_id":"s1","lang":"en","finish":"foil","condition":"LP","location":"loc-1","price_eur":3.1,

@@ -68,6 +68,17 @@ class OverlayTest {
         assertTrue(c.pending)
     }
 
+    @Test fun aDifferentPrintingResetsTheTraitsUntilHearthAnswers() {
+        val filled = dross.copy(colors = listOf("B"), colorIdentity = listOf("B"), rarity = "rare", typeLine = "Creature", commander = true)
+        val snap = Snapshot(listOf(filled), listOf(binder), rates, "loc-1")
+        val c = overlay(snap, listOf(p(Command.Confirm("k1", "c1", "s2"), clb))).cards.single()
+        assertNull(c.colors); assertNull(c.colorIdentity); assertNull(c.rarity); assertNull(c.typeLine)
+        assertFalse(c.commander)
+        val same = overlay(snap, listOf(p(Command.Confirm("k1", "c1", "s1"), clb.copy(scryfallId = "s1")))).cards.single()
+        assertEquals(listOf("B"), same.colors)
+        assertTrue(same.commander)
+    }
+
     @Test fun finishWithoutAPrintingLosesThePriceUntilHearthAnswers() {
         val c = overlay(snapshot, listOf(p(Command.SetFinish("k1", "c1", Finish.FOIL)))).cards.single()
         assertEquals(Finish.FOIL, c.finish)

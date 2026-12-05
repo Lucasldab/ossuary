@@ -28,6 +28,7 @@ fun parseSearch(text: String): Search {
     val unknown = mutableListOf<String>()
     var traits = false
     for (token in text.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }) {
+        if (token == "-") continue
         val negated = token.length > 1 && token.startsWith("-")
         val m = TOKEN.matchEntire(if (negated) token.drop(1) else token)
         if (m == null) {
@@ -72,6 +73,7 @@ private fun term(key: String, op: String, value: String): Pair<Term, Boolean>? =
 
 private fun identity(op: String, want: Set<Char>): Term? {
     fun of(c: Card) = c.colorIdentity?.letters()
+    if (want.isEmpty()) return Term { c -> of(c)?.isEmpty() == true }   // only "c": colourless for every operator
     return when (op) {
         ":", "<=" -> Term { c -> of(c)?.let { want.containsAll(it) } == true }
         "=" -> Term { c -> of(c) == want }
@@ -83,7 +85,7 @@ private fun identity(op: String, want: Set<Char>): Term? {
 private fun colours(op: String, value: String): Term? {
     fun of(c: Card) = c.colors?.letters()
     if (op == ":" && value == "m") return Term { c -> (of(c)?.size ?: 0) >= 2 }
-    if (value == "c") return if (op == ":" || op == "=") Term { c -> of(c)?.isEmpty() == true } else null
+    if (value.all { it == 'c' }) return if (op == ":" || op == "=") Term { c -> of(c)?.isEmpty() == true } else null
     val want = colourSet(value) ?: return null
     return when (op) {
         ":" -> Term { c -> of(c)?.containsAll(want) == true }

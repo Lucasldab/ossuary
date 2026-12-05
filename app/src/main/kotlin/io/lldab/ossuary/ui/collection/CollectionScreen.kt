@@ -53,13 +53,14 @@ fun CollectionScreen(container: AppContainer) {
     val scope = rememberCoroutineScope()
     var query by rememberSaveable { mutableStateOf("") }
     var location by rememberSaveable { mutableStateOf<String?>(null) }
-    // A Card, not a group key: changing a Card's Finish or condition changes its group, and the detail stays on it.
     var sort by rememberSaveable { mutableStateOf(Sort.PRICE_HIGH) }
     var idMode by rememberSaveable { mutableStateOf(IdMode.FITS) }
+    // A Card, not a group key: changing a Card's Finish or condition changes its group, and the detail stays on it.
     var openUuid by rememberSaveable { mutableStateOf<String?>(null) }
     var newLocation by remember { mutableStateOf(false) }
 
     val search = parseSearch(query)
+    val waiting = waitingForColours(state.cards, location).takeIf { search.usesTraits && it > 0 }
     val rows = groups(state.cards, query, location, sort)
     val open = openUuid?.let { groupContaining(state.cards, query, location, it) }
     // The Card is gone (Marked Gone, discarded, unknown): no stale uuid stays saved.
@@ -84,7 +85,7 @@ fun CollectionScreen(container: AppContainer) {
         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Column {
                 Amount(Money.totalText(total, state.rates), style = MaterialTheme.typography.titleLarge)
-                Text(listOfNotNull(counted(shown.size, "Card"), waitingForColours(state.cards, location).takeIf { search.usesTraits && it > 0 }?.let { counted(it, "Card") + " waiting for colours" },
+                Text(listOfNotNull(counted(shown.size, "Card"), waiting?.let { counted(it, "Card") + " waiting for colours" },
                     state.rates?.let { Money.rateNote(it) }).joinToString(" · "),
                     style = MaterialTheme.typography.labelSmall, color = OnSurfaceMuted)
             }

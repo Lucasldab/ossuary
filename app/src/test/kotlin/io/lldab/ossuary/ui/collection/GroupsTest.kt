@@ -81,6 +81,9 @@ class GroupsTest {
         assertTrue(compareNumbers("999", "★1") < 0)
         assertTrue(compareNumbers("1", null) < 0)
         assertEquals(0, compareNumbers("60", "60"))
+        assertTrue(compareNumbers("1a", "10") < 0)
+        assertTrue(compareNumbers("63", "63a") < 0)
+        assertTrue(compareNumbers("★1", null) < 0)
     }
 
     @Test fun openGroupFollowsTheLocationFilter() {

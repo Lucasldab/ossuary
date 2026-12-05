@@ -76,7 +76,10 @@ private fun added(n: NewCard, hint: Printing?, rates: Rates?, at: String): Card 
 private fun withPrinting(card: Card, p: Printing?, rates: Rates?, at: String): Card {
     if (p == null) return card
     val price = Money.priceOf(p, card.finish, rates)
-    return card.copy(
+    // A different Printing has other colours, rarity and type: unknown again until hearth answers.
+    val reset = if (p.scryfallId != card.scryfallId)
+        card.copy(colors = null, colorIdentity = null, rarity = null, typeLine = null, commander = false) else card
+    return reset.copy(
         name = p.name, set = p.set, number = p.number, scryfallId = p.scryfallId,
         priceEur = price?.eur, priceApprox = price?.approx ?: false, pricedAt = at,
     )

@@ -17,6 +17,12 @@ class IdChipsTest {
         assertNull(readId("id<=q"))   // not an id term: the chips show nothing
     }
 
+    @Test fun negatedIdIsNotAChoice() {
+        assertNull(readId("-id<=u"))
+        assertEquals("-id>=r id<=u", writeId("-id>=r", IdChoice("U", IdMode.FITS)))
+        assertEquals("-id>=r", writeId("-id>=r id<=u", null))
+    }
+
     @Test fun writesInPlace() {
         assertEquals("t:elf id<=ub opt", writeId("t:elf id=r opt", IdChoice("UB", IdMode.FITS)))
     }

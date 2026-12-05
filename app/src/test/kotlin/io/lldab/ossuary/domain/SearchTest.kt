@@ -133,6 +133,25 @@ class SearchTest {
         assertFalse(parseSearch("x:1").usesTraits)
     }
 
+    @Test fun colourlessValueMeansEmptyForEveryOperator() {
+        val all = arrayOf(mono, ub, colourless, red, unknown)
+        for (t in listOf("id>=c", "id:c", "id<=c", "id=c", "id>=cc", "c:c", "c:cc", "c=c", "c=cc"))
+            assertEquals(t, listOf(colourless), hits(t, *all))
+    }
+    @Test fun negatedSetRarityIdentity() {
+        val spm = card(set = "spm")
+        val mythic = card(rarity = "mythic")
+        assertEquals(listOf(mono), hits("-s:spm", spm, mono))
+        assertEquals(listOf(mono), hits("-id>=r", red, mono))
+        assertEquals(listOf(mono), hits("-r:m", mythic, mono))
+    }
+    @Test fun aBareDashIsIgnored() {
+        val s = parseSearch("opt -")
+        assertEquals(listOf("opt"), s.names)
+        assertTrue(s.unknown.isEmpty())
+        assertTrue(s.matches(mono))
+    }
+
     @Test fun emptyMatchesEverything() = assertEquals(listOf(mono, unidentified), hits("  ", mono, unidentified))
 
     @Test fun colourLettersNormalise() {
