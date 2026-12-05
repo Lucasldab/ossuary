@@ -1,6 +1,10 @@
 package io.lldab.ossuary.ui.collection
 
 import io.lldab.ossuary.ui.TermButton
+import io.lldab.ossuary.ui.OneLine
+import io.lldab.ossuary.ui.SlimField
+import io.lldab.ossuary.domain.CostSource
+import io.lldab.ossuary.domain.parseAmount
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,6 +63,7 @@ fun CardDetail(container: AppContainer, card: Card, onFits: ((String) -> Unit)? 
                     "EN price".takeIf { c.lang != "en" }, "waiting for hearth".takeIf { c.pending }, "in trade".takeIf { giving != null }).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall, color = OnSurfaceMuted)
                 Amount(Money.cardPrice(c, state.rates))
+                OneLine(costLine(c, state.lots, state.rates), style = MaterialTheme.typography.labelSmall, color = OnSurfaceMuted)
                 Money.priceAge(c)?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = OnSurfaceMuted) }
                 Text("scanned ${Money.day(c.scannedAt)}", style = MaterialTheme.typography.labelSmall, color = OnSurfaceMuted)
             }
@@ -73,6 +78,13 @@ fun CardDetail(container: AppContainer, card: Card, onFits: ((String) -> Unit)? 
             LocationMenu(state.locations, c.location, onSelect = { uuid ->
                 uuid?.let { scope.launch { container.collection.move(c.uuid, it) } }
             }, allowAll = false, onNew = null)
+        }
+        var paidText by remember(c.uuid) { mutableStateOf("") }
+        val paid = parseAmount(paidText)
+        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            SlimField(paidText, { paidText = it }, if (c.costSource == CostSource.UNKNOWN) "what it cost: kr, €, R$" else "a new Cost",
+                Modifier.weight(1f), prompt = "paid › ", isError = paidText.isNotBlank() && paid == null)
+            TermButton("set", { paid?.let { t -> paidText = ""; scope.launch { container.collection.setCost(c.uuid, t) } } }, enabled = paid != null)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             TermButton("Mark Gone", { ask = Ask.GONE })
@@ -105,22 +117,26 @@ fun CardDetail(container: AppContainer, card: Card, onFits: ((String) -> Unit)? 
         }, onDismiss = { picking = false })
     }
 
+    var soldText by remember(c.uuid) { mutableStateOf("") }
     ask?.let { a ->
         AlertDialog(
             onDismissRequest = { ask = null }, shape = androidx.compose.ui.graphics.RectangleShape,
             title = { Text(if (a == Ask.GONE) "Mark Gone?" else "Discard?") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(if (a == Ask.GONE) "The Card left the Collection (traded, sold, given away). It stays in history."
+                    Text(if (a == Ask.GONE) "The Card left the Collection (traded, sold, given away). It stays in history. A sale price gives it a realised Gain under loc: Sold."
                     else "Delete this Card as if it never was: for a wrong scan or a duplicate.")
+                    if (a == Ask.GONE) SlimField(soldText, { soldText = it }, "optional: kr, €, R$", Modifier.fillMaxWidth(),
+                        prompt = "sold for › ", isError = soldText.isNotBlank() && parseAmount(soldText) == null)
                     val openGiving = state.drafts.find { it.open && c.uuid in it.give }
                     if (openGiving != null) Text("This Card is on the Give side of ${openGiving.label}: completing that Trade will be refused.")
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(enabled = a != Ask.GONE || soldText.isBlank() || parseAmount(soldText) != null, onClick = {
+                    val sold = parseAmount(soldText)
                     ask = null
-                    scope.launch { if (a == Ask.GONE) container.collection.markGone(c.uuid) else container.collection.discard(c.uuid) }
+                    scope.launch { if (a == Ask.GONE) container.collection.markGone(c.uuid, sold) else container.collection.discard(c.uuid) }
                 }) { Text(if (a == Ask.GONE) "Mark Gone" else "Discard") }
             },
             dismissButton = { TextButton(onClick = { ask = null }) { Text("Cancel") } },
