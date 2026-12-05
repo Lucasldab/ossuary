@@ -1,0 +1,109 @@
+package io.lldab.ossuary.data
+
+import io.lldab.ossuary.domain.CatalogAnswer
+import io.lldab.ossuary.domain.Card
+import io.lldab.ossuary.domain.Command
+import io.lldab.ossuary.domain.CommandResult
+import io.lldab.ossuary.domain.Location
+import io.lldab.ossuary.domain.Money
+import io.lldab.ossuary.domain.Printing
+import io.lldab.ossuary.domain.Rates
+import io.lldab.ossuary.domain.Snapshot
+import io.lldab.ossuary.domain.Status
+
+class FakeHearth : Hearth {
+    var reachable = true
+    var authorized = true
+    var failPull = false
+    /** Apply the next N batches, then lose the answer (a dropped connection). */
+    var loseAnswers = 0
+    /** From this command id on, answer "retry" (Scryfall down). */
+    var retryFrom: String? = null
+    /** A refusal reason for a command, or null to apply it. */
+    var refuse: (Command) -> String? = { null }
+    /** A whole batch containing such a command is answered 400. */
+    var badRequest: (Command) -> Boolean = { false }
+    var names = listOf("Dross Harvester", "Opt")
+    val printings = mutableListOf<Printing>()
+    val batches = mutableListOf<List<Command>>()
+    val catalogAsks = mutableListOf<String?>()
+    val rates = Rates("2026-12-04", 1.0801, 11.236)
+    val cards = linkedMapOf<String, Card>()
+    val locations = mutableListOf(Location("loc-1", "Trade binder"))
+    private val outcomes = mutableMapOf<String, CommandResult>()
+
+    private fun gate() {
+        if (!reachable) throw HearthException(null, "unreachable")
+        if (!authorized) throw HearthException(401, "unauthorized")
+    }
+
+    override suspend fun collection(): Snapshot {
+        gate()
+        if (failPull) throw HearthException(null, "connection reset")
+        return Snapshot(cards.values.toList(), locations.toList(), rates, "loc-1")
+    }
+
+    override suspend fun send(commands: List<Command>): List<CommandResult> {
+        gate()
+        if (commands.any(badRequest)) throw HearthException(400, "bad command")
+        batches += commands
+        var retrying = false
+        val out = commands.map { c ->
+            if (c.id == retryFrom) retrying = true
+            when {
+                retrying -> CommandResult(c.id, "retry", "scryfall unavailable")
+                c.id in outcomes -> outcomes.getValue(c.id).let { if (it.status == "applied") CommandResult(c.id, "duplicate") else it }
+                else -> (refuse(c)?.let { CommandResult(c.id, "refused", it) } ?: apply(c).let { CommandResult(c.id, "applied") })
+                    .also { outcomes[c.id] = it }
+            }
+        }
+        if (loseAnswers > 0) {
+            loseAnswers--
+            throw HearthException(null, "connection reset")
+        }
+        return out
+    }
+
+    private fun apply(c: Command) {
+        when (c) {
+            is Command.Add -> {
+                val p = printings.find { it.scryfallId == c.card.scryfallId }
+                val price = p?.let { Money.priceOf(it, c.card.finish, rates) }
+                cards[c.card.uuid] = Card(
+                    uuid = c.card.uuid, status = c.card.status, name = p?.name ?: c.card.name,
+                    set = p?.set ?: c.card.set, number = p?.number ?: c.card.number, scryfallId = p?.scryfallId,
+                    lang = c.card.lang, finish = c.card.finish, condition = c.card.condition, location = c.card.location,
+                    priceEur = price?.eur, scannedAt = "2026-12-06T09:00:00",
+                )
+            }
+            is Command.Confirm -> cards.computeIfPresent(c.card) { _, card ->
+                val p = printings.first { it.scryfallId == c.scryfallId }
+                card.copy(status = Status.CONFIRMED, set = p.set, number = p.number, scryfallId = p.scryfallId,
+                    priceEur = Money.priceOf(p, card.finish, rates)?.eur)
+            }
+            is Command.SetFinish -> cards.computeIfPresent(c.card) { _, card -> card.copy(finish = c.finish) }
+            is Command.SetCondition -> cards.computeIfPresent(c.card) { _, card -> card.copy(condition = c.condition) }
+            is Command.Move -> cards.computeIfPresent(c.card) { _, card -> card.copy(location = c.location) }
+            is Command.Gone -> cards.computeIfPresent(c.card) { _, card -> card.copy(goneAt = "2026-12-06T09:00:00") }
+            is Command.Discard -> cards.remove(c.card)
+            is Command.AddLocation -> locations += c.location
+        }
+    }
+
+    override suspend fun catalog(have: String?): CatalogAnswer {
+        gate()
+        catalogAsks += have
+        val version = "v" + names.hashCode()
+        return if (have == version) CatalogAnswer(version) else CatalogAnswer(version, names)
+    }
+
+    override suspend fun printings(name: String, lang: String): List<Printing> {
+        gate()
+        return printings.filter { it.hasFace(name) }.sortedByDescending { it.lang == lang }
+    }
+
+    override suspend fun printing(set: String, number: String): Printing? {
+        gate()
+        return printings.find { it.set == set && it.number == number }
+    }
+}
