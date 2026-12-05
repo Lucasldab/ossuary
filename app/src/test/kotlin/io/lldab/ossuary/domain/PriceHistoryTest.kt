@@ -30,4 +30,10 @@ class PriceHistoryTest {
         assertEquals(HistoryRange.D30, HistoryRange.Y1.next())
         assertEquals(HistoryRange.D90, HistoryRange.D30.next())
     }
+    @Test fun anUnparsableDateIsSkipped() =
+        assertEquals("since 30 Dec █▁ −50%", historyLine(days("2026-12-30" to 4.0, "garbage" to 9.0, "" to 1.0, "2026-12-31" to 2.0), HistoryRange.D90, LocalDate.of(2026, 12, 31)))
+    @Test fun daysAfterTodayAreDropped() {
+        assertEquals("since 30 Dec █▁ −50%", historyLine(days("2026-12-30" to 4.0, "2026-12-31" to 2.0, "2027-01-02" to 99.0), HistoryRange.D90, LocalDate.of(2026, 12, 31)))
+        assertNull(historyLine(days("2026-12-30" to 4.0, "2027-01-02" to 99.0), HistoryRange.D30, LocalDate.of(2026, 12, 31)))
+    }
 }

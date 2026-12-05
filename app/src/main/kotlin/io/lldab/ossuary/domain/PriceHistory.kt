@@ -18,6 +18,7 @@ private const val BLOCKS = "▁▂▃▄▅▆▇█"
 /**
  * The history line of one Card: "30d ▁▂▃▃▄▅▆█ +2900%".
  *
+ * - Never throws: a day whose date does not parse is skipped, and so is a day after [today].
  * - Keeps the days with `date > today - range.days` (30d = the last 30 calendar days, today included).
  *   Fewer than two left: null.
  * - Label: `range.label` when the first kept day is the first day of the range (`today - range.days + 1`),
@@ -29,9 +30,11 @@ private const val BLOCKS = "▁▂▃▄▅▆▇█"
  */
 fun historyLine(days: List<PriceDay>, range: HistoryRange, today: LocalDate): String? {
     val firstOfRange = today.minusDays(range.days.toLong() - 1)
-    val kept = days.filter { LocalDate.parse(it.date.take(10)) >= firstOfRange }.sortedBy { it.date }
+    val dated = days.mapNotNull { d -> runCatching { LocalDate.parse(d.date.take(10)) }.getOrNull()?.let { it to d } }
+    val keptDated = dated.filter { it.first >= firstOfRange && it.first <= today }.sortedBy { it.first }
+    val kept = keptDated.map { it.second }
     if (kept.size < 2) return null
-    val label = if (LocalDate.parse(kept.first().date.take(10)) == firstOfRange) range.label else "since ${Money.day(kept.first().date)}"
+    val label = if (keptDated.first().first == firstOfRange) range.label else "since ${Money.day(kept.first().date)}"
     val values = if (kept.size <= BLOCKS.length) kept.map { it.eur } else {
         val n = kept.size
         (1..BLOCKS.length).map { i -> kept[(n * i) / BLOCKS.length - 1].eur }
