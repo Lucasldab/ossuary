@@ -1,0 +1,141 @@
+package io.lldab.ossuary.ui.decks
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.unit.dp
+import io.lldab.ossuary.data.AppContainer
+import io.lldab.ossuary.domain.Money
+import io.lldab.ossuary.domain.coverage
+import io.lldab.ossuary.ui.Amount
+import io.lldab.ossuary.ui.CardRow
+import io.lldab.ossuary.ui.Hairline
+import io.lldab.ossuary.ui.LocalNotifier
+import io.lldab.ossuary.ui.OneLine
+import io.lldab.ossuary.ui.SlimField
+import io.lldab.ossuary.ui.TermButton
+import io.lldab.ossuary.ui.TextToggle
+import io.lldab.ossuary.ui.theme.OnSurfaceMuted
+import kotlinx.coroutines.launch
+
+/** One Deck: what the Collection covers of it, what is missing, owned, shared. Deleted: back. */
+@Composable
+fun DeckScreen(container: AppContainer, uuid: String, onFind: (String) -> Unit, onBack: () -> Unit) {
+    val state by container.state.collectAsState()
+    val scope = rememberCoroutineScope()
+    val notifier = LocalNotifier.current
+    BackHandler(onBack = onBack)
+    val deck = state.deck(uuid)
+    var seen by remember(uuid) { mutableStateOf(false) }
+    if (deck != null) seen = true
+    var settings by remember(uuid) { mutableStateOf(false) }
+    if (deck == null) {
+        if (seen) LaunchedEffect(uuid) { onBack() }
+        else Column(Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
+            TermButton("← Decks", onBack)
+            Text("Opening the Deck…", color = OnSurfaceMuted)
+        }
+        return
+    }
+    val c = remember(deck, state.decks, state.cards) { coverage(deck, state.decks, state.cards) { state.locationName(it) } }
+    val rates = state.rates
+    val body = MaterialTheme.typography.bodyMedium
+    val small = MaterialTheme.typography.labelSmall
+
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
+        item { TermButton("← Decks", onBack) }
+        item {
+            Column(Modifier.padding(horizontal = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                OneLine(deck.name, style = MaterialTheme.typography.titleLarge)
+                OneLine(sourceText(deck), style = small, color = OnSurfaceMuted)
+                errorText(deck)?.let { Text(it, style = small, color = MaterialTheme.colorScheme.error) }
+                Amount(coverageText(c, rates), style = MaterialTheme.typography.titleMedium, softWrap = false, maxLines = 1)
+                deck.location?.let { OneLine("Location: ${state.locationName(it) ?: "another Location"}", style = small, color = OnSurfaceMuted) }
+                basicsText(c)?.let { OneLine(it, style = small, color = OnSurfaceMuted) }
+            }
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (deck.archidektId != null) TermButton("Refresh", enabled = !deck.pending, onClick = { scope.launch { container.collection.refreshDeck(uuid) } })
+                findQuery(deck)?.let { q -> TermButton("Find in Collection", { onFind(q) }) }
+                TermButton("Settings", { settings = true })
+                TermButton("Delete Deck", onClick = {
+                    scope.launch { container.collection.deleteDeck(uuid) }
+                    notifier?.undoable("Deck deleted") { container.collection.restoreDeck(deck) }
+                })
+            }
+        }
+        if (c.missing.isNotEmpty()) {
+            item {
+                Column(Modifier.padding(top = 12.dp, start = 6.dp)) {
+                    OneLine(missingHeader(c, rates), style = MaterialTheme.typography.titleSmall)
+                    rates?.let { OneLine(Money.rateNote(it), style = small, color = OnSurfaceMuted) }
+                }
+            }
+            items(c.missing, key = { "m:" + it.name }) { r ->
+                val cost = r.costEur
+                CardRow(missingText(r), "", cost?.let { "≈" + Money.eur(it) } ?: "no price", cost?.let { rates?.let { x -> Money.sek(it, x) } })
+            }
+        }
+        if (c.owned.isNotEmpty()) {
+            item { OneLine("Owned", Modifier.padding(top = 12.dp, start = 6.dp), MaterialTheme.typography.titleSmall) }
+            items(c.owned, key = { "o:" + it.name }) { CardRow(ownedText(it), "", "", null) }
+        }
+        if (c.shared.isNotEmpty()) {
+            item { OneLine("Shared", Modifier.padding(top = 12.dp, start = 6.dp), MaterialTheme.typography.titleSmall) }
+            items(c.shared, key = { "s:" + it.name }) { CardRow(sharedText(it), "", "", null) }
+        }
+        if (c.notCardNames.isNotEmpty()) {
+            item { OneLine("Not a Card name", Modifier.padding(top = 12.dp, start = 6.dp), MaterialTheme.typography.titleSmall) }
+            items(c.notCardNames, key = { "u:$it" }) { n -> OneLine(n, Modifier.padding(horizontal = 6.dp, vertical = 4.dp), body); Hairline() }
+        }
+        if (deck.cards.isEmpty()) item {
+            Text(if (deck.pending) "Waiting for hearth to read the Deck." else "No list yet. Refresh to read it again.",
+                Modifier.padding(12.dp), color = OnSurfaceMuted)
+        }
+    }
+
+    if (settings) {
+        var name by remember { mutableStateOf(deck.name) }
+        var location by remember { mutableStateOf(deck.location) }
+        var basics by remember { mutableStateOf(deck.basicLands) }
+        AlertDialog(
+            onDismissRequest = { settings = false }, shape = RectangleShape,
+            title = { Text("Deck settings") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SlimField(name, { name = it }, "Name", Modifier.padding(top = 4.dp), isError = name.isBlank())
+                    DeckLocationMenu(state.locations, location) { location = it }
+                    Row(verticalAlignment = Alignment.CenterVertically) { TextToggle("count basic lands", basics, { basics = !basics }) }
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = name.isNotBlank(), onClick = {
+                    scope.launch { container.collection.setDeck(uuid, name, location, basics) }
+                    settings = false
+                }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { settings = false }) { Text("Cancel") } },
+        )
+    }
+}

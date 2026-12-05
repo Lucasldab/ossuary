@@ -1,5 +1,6 @@
 package io.lldab.ossuary
 
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -23,10 +24,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.lifecycleScope
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import io.lldab.ossuary.data.AppContainer
 import io.lldab.ossuary.data.CollectionState
 import io.lldab.ossuary.ui.HearthBanner
@@ -66,10 +69,12 @@ class MainActivity : ComponentActivity() {
                     },
                     bottomBar = {
                         NavigationBar {
+                            val base = route?.substringBefore("?")
                             for ((r, label) in TABS) {
                                 val shown = if (r == "review" && reviewCount(state) > 0) "$label ${reviewCount(state)}" else label
                                 NavigationBarItem(
-                                    selected = route == r || (r == "trades" && route?.startsWith("trade/") == true),
+                                    selected = base == r || (r == "trades" && route?.startsWith("trade/") == true) ||
+                                        (r == "collection" && (base == "decks" || route?.startsWith("deck/") == true)),
                                     onClick = {
                                         nav.navigate(r) {
                                             launchSingleTop = true
@@ -86,8 +91,24 @@ class MainActivity : ComponentActivity() {
                 ) { pad ->
                     NavHost(nav, startDestination = "scan", modifier = Modifier.padding(pad)) {
                         composable("scan") { io.lldab.ossuary.ui.scan.ScanScreen(container) }
-                        composable("collection") {
-                            io.lldab.ossuary.ui.collection.CollectionScreen(container, onOpenSettings = { nav.navigate("settings") { launchSingleTop = true } })
+                        composable("collection?q={q}", arguments = listOf(navArgument("q") {
+                            type = NavType.StringType; nullable = true; defaultValue = null
+                        })) { entry ->
+                            io.lldab.ossuary.ui.collection.CollectionScreen(
+                                container, entry.arguments?.getString("q"),
+                                onOpenSettings = { nav.navigate("settings") { launchSingleTop = true } },
+                                onDecks = { nav.navigate("decks") },
+                            )
+                        }
+                        composable("decks") {
+                            io.lldab.ossuary.ui.decks.DecksScreen(container, onOpen = { nav.navigate("deck/$it") }, onBack = { nav.popBackStack() })
+                        }
+                        composable("deck/{uuid}") { entry ->
+                            io.lldab.ossuary.ui.decks.DeckScreen(
+                                container, entry.arguments?.getString("uuid").orEmpty(),
+                                onFind = { q -> nav.navigate("collection?q=" + Uri.encode(q)) { popUpTo("scan") } },
+                                onBack = { nav.popBackStack() },
+                            )
                         }
                         composable("trades") { io.lldab.ossuary.ui.trades.TradesScreen(container, onOpen = { nav.navigate("trade/$it") }) }
                         composable("trade/{uuid}") { entry ->

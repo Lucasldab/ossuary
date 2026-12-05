@@ -272,13 +272,15 @@ fun LocationMenu(
     allowAll: Boolean,
     onNew: (() -> Unit)?,
     prefix: String = "loc",
+    noneLabel: String? = null,
 ) {
     var open by remember { mutableStateOf(false) }
-    val label = locations.find { it.uuid == selected }?.name ?: if (allowAll) "All" else "No Location"
+    val label = locations.find { it.uuid == selected }?.name ?: noneLabel ?: if (allowAll) "All" else "No Location"
     Box {
         MenuChip("$prefix: $label ▾") { open = true }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             if (allowAll) DropdownMenuItem(text = { Text("All Locations") }, onClick = { open = false; onSelect(null) })
+            if (noneLabel != null) DropdownMenuItem(text = { Text("No Location") }, onClick = { open = false; onSelect(null) })
             for (loc in locations) {
                 DropdownMenuItem(text = { Text(loc.name) }, onClick = { open = false; onSelect(loc.uuid) })
             }

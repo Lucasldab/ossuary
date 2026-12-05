@@ -59,11 +59,11 @@ import io.lldab.ossuary.ui.theme.OnSurfaceMuted
 import kotlinx.coroutines.launch
 
 @Composable
-fun CollectionScreen(container: AppContainer, onOpenSettings: () -> Unit = {}) {
+fun CollectionScreen(container: AppContainer, initialQuery: String? = null, onOpenSettings: () -> Unit = {}, onDecks: () -> Unit = {}) {
     val state by container.state.collectAsState()
     val scope = rememberCoroutineScope()
-    var query by rememberSaveable { mutableStateOf("") }
-    var location by rememberSaveable { mutableStateOf<String?>(null) }
+    var query by rememberSaveable(initialQuery) { mutableStateOf(initialQuery.orEmpty()) }
+    var location by rememberSaveable(initialQuery) { mutableStateOf<String?>(null) }
     var sort by rememberSaveable { mutableStateOf(Sort.PRICE_HIGH) }
     var idMode by rememberSaveable { mutableStateOf(IdMode.FITS) }
     // A Card, not a group key: changing a Card's Finish or condition changes its group, and the detail stays on it.
@@ -102,11 +102,11 @@ fun CollectionScreen(container: AppContainer, onOpenSettings: () -> Unit = {}) {
             )
             IconButton(onClick = onOpenSettings, Modifier.size(36.dp)) { Icon(Icons.Filled.Settings, contentDescription = "Settings") }
         }
-        // More menu chips (a Decks chip later) go at the end of this row.
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically) {
             LocationMenu(state.locations, location, onSelect = { location = it }, allowAll = true, onNew = { newLocation = true })
             SortMenu(sort) { sort = it }
+            MenuChip("Decks", onDecks)
         }
         SlimField(query, { query = it }, "Search: name, t:, id<=, s:", Modifier.fillMaxWidth().padding(top = 6.dp), prompt = "› ")
         unknownText(search)?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = OnSurfaceMuted) }
