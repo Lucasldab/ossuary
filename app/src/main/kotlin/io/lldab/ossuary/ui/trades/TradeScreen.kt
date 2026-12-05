@@ -161,7 +161,7 @@ private fun OpenView(container: AppContainer, state: CollectionState, d: TradeDr
             if (state.defaultLocation == null) Text("Sync with hearth first: there is no Location yet.", color = MaterialTheme.colorScheme.error)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TermButton("Complete", primary = true, enabled = d.open && !d.isEmpty && state.defaultLocation != null, onClick = {
-                    notifier.undoable("Trade completed", act = { container.collection.complete(d.uuid) }) { container.collection.undoTrade(d.uuid) }
+                    notifier.undoable("Trade completed", act = { container.collection.complete(d.uuid) }) { container.collection.reopenTrade(d) }
                 })
                 TermButton("Delete Trade", enabled = d.open, onClick = {
                     notifier.undoable("Trade deleted", act = { container.collection.deleteTrade(d.uuid); true }) { container.collection.restoreTrade(d) }

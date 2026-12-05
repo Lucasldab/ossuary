@@ -266,6 +266,15 @@ class CardCollection(
     }
 
     /**
+     * Undo a Trade just completed and open it again as it was ([d], the draft that was sent): name, note, cash and
+     * Get entries. hearth removes the Trade on undo, so completing the same uuid again is accepted.
+     */
+    suspend fun reopenTrade(d: TradeDraft) {
+        undoTrade(d.uuid)
+        dao.putTradeDraft(TradeDraftRow.of(d.copy(sentAs = null, refusal = null)))
+    }
+
+    /**
      * A new Deck; returns its uuid. [source] is "archidekt:<id>" (hearth reads it when the command
      * arrives) or "pasted" with [cards]. hearth maps every name to a Card name. A blank name is not sent.
      */
@@ -394,7 +403,9 @@ class CardCollection(
         db.withTransaction {
             dao.putSnapshot(SnapshotRow(json = OssuaryJson.encodeToString(Snapshot.serializer(), snapshot)))
             dao.deleteSent()
-            dao.deleteTradeDrafts(snapshot.trades.map { it.uuid })
+            // a Trade being undone still shows in the snapshot until hearth has applied the undo: its reopened draft stays
+            val undoing = dao.unsent(Int.MAX_VALUE).map { it.command() }.filterIsInstance<Command.UndoTrade>().map { it.trade }.toSet()
+            dao.deleteTradeDrafts(snapshot.trades.map { it.uuid }.filter { it !in undoing })
             // hearth answered every sent Trade whose command left the outbox (applied, then maybe undone): its snapshot is the truth
             val waiting = dao.outboxIds().toSet()
             dao.deleteTradeDrafts(dao.allTradeDrafts().map { it.draft() }.filter { !it.open && it.sentAs !in waiting }.map { it.uuid })

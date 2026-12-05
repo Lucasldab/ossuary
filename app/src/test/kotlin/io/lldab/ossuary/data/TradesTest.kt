@@ -270,4 +270,24 @@ class TradesTest {
         collection.deleteTrade(t)
         assertTrue(collection.give(collection.newTrade(), "c1"))
     }
+
+    @Test fun undoingTheSnackbarReopensTheTradeAsItWas() = runTest {
+        owned()
+        val t = collection.newTrade()
+        collection.give(t, "c1")
+        collection.addGet(t, optDraft(), 2)
+        collection.editTrade(t) { it.copy(name = "Erik", note = "n", getCashSek = 50) }
+        val d = state().draft(t)!!
+        collection.complete(t)
+        collection.sync()
+        collection.reopenTrade(d)
+        assertEquals(d, state().draft(t))
+        assertNull(state().trade(t))
+        collection.sync()
+        assertEquals(d, state().draft(t))
+        assertTrue(hearth.trades.isEmpty())
+        assertTrue(collection.complete(t))
+        collection.sync()
+        assertEquals(1, hearth.trades.size)
+    }
 }
