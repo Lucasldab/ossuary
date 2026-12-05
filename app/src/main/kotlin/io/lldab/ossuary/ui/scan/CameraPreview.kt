@@ -18,11 +18,12 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import android.util.Size
 import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Full-screen camera preview, frames to [analyzer] on one background thread, latest frame
- * only (a slow recognition drops frames instead of queueing them).
+ * only (a slow recognition drops frames instead of queueing them). [onClosed] runs on that
+ * thread once the screen is gone and the last frame is done.
  */
 @Composable
 fun CameraPreview(analyzer: ImageAnalysis.Analyzer, modifier: Modifier = Modifier, onClosed: () -> Unit = {}) {
@@ -44,18 +45,24 @@ fun CameraPreview(analyzer: ImageAnalysis.Analyzer, modifier: Modifier = Modifie
             )
             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
     }
+    // Set on dispose; both it and the provider listener run on the main thread.
+    val disposed = remember { AtomicBoolean(false) }
     DisposableEffect(Unit) {
         onDispose {
+            disposed.set(true)
             analysis.clearAnalyzer()
             if (providerFuture.isDone) providerFuture.get().unbindAll()
+            // Never block main here: onClosed runs on the analysis thread after the frame in
+            // hand (if any) is done, then the thread ends.
+            executor.execute { onClosed() }
             executor.shutdown()
-            executor.awaitTermination(1, TimeUnit.SECONDS)
-            onClosed()
         }
     }
     AndroidView(modifier = modifier, factory = { ctx ->
         val view = PreviewView(ctx)
         providerFuture.addListener({
+            // the screen may be gone before the camera provider is ready
+            if (disposed.get()) return@addListener
             val provider = providerFuture.get()
             val preview = Preview.Builder().build().also { it.setSurfaceProvider(view.surfaceProvider) }
             analysis.setAnalyzer(executor, analyzer)

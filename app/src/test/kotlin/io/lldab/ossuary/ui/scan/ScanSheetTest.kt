@@ -80,4 +80,14 @@ class ScanSheetTest {
         assertTrue(s.picked)
         assertTrue(s.confirms)
     }
+
+    // hearth refuses an empty language, and stores an unknown one as it is.
+    @Test fun onlyAKnownLanguageReplacesTheLanguage() {
+        val s = ScanSheet.of(rec)
+        assertEquals("de", s.withLang(" DE ").lang)
+        assertEquals("zhs", s.withLang("zhs").lang)
+        assertEquals("ja", s.withLang("").lang)
+        assertEquals("ja", s.withLang("j").lang)
+        assertEquals("ja", s.withLang("xx").lang)
+    }
 }

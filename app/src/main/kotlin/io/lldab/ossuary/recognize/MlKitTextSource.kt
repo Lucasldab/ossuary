@@ -8,6 +8,7 @@ import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import kotlinx.coroutines.suspendCancellableCoroutine
+import java.util.concurrent.Executor
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -25,10 +26,12 @@ class MlKitTextSource : TextSource<ImageProxy>, AutoCloseable {
         val media = frame.image ?: return emptyList()
         val input = InputImage.fromMediaImage(media, frame.imageInfo.rotationDegrees)
         val text: Text = suspendCancellableCoroutine { cont ->
+            // Listeners run on ML Kit's thread, not main: the analyzer thread waits on them,
+            // and main must never be part of that wait (leaving Scan would stall).
             client.process(input)
-                .addOnSuccessListener { cont.resume(it) }
-                .addOnFailureListener { cont.resumeWithException(it) }
-                .addOnCanceledListener { cont.cancel() }
+                .addOnSuccessListener(DIRECT) { cont.resume(it) }
+                .addOnFailureListener(DIRECT) { cont.resumeWithException(it) }
+                .addOnCanceledListener(DIRECT) { cont.cancel() }
         }
         return text.textBlocks.flatMap { it.lines }.mapNotNull { line ->
             line.boundingBox?.let { TextLine(line.text, it.top.toFloat(), it.bottom.toFloat()) }
@@ -36,4 +39,8 @@ class MlKitTextSource : TextSource<ImageProxy>, AutoCloseable {
     }
 
     override fun close() = client.close()
+
+    private companion object {
+        val DIRECT = Executor(Runnable::run)
+    }
 }

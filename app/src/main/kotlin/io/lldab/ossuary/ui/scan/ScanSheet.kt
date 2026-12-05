@@ -9,6 +9,7 @@ import io.lldab.ossuary.domain.Price
 import io.lldab.ossuary.domain.Printing
 import io.lldab.ossuary.domain.Rates
 import io.lldab.ossuary.domain.Status
+import io.lldab.ossuary.recognize.Corners
 import io.lldab.ossuary.recognize.Recognition
 
 /**
@@ -41,6 +42,9 @@ data class ScanSheet(
         if (picked) copy(loading = false) else withPrinting(l.suggested ?: l.default, suggested = l.suggested != null, picked = false)
 
     fun picked(p: Printing): ScanSheet = withPrinting(p, suggested = false, picked = true)
+
+    /** A known language code (any case, spaces aside) replaces the language; anything else keeps it. */
+    fun withLang(input: String): ScanSheet = input.trim().lowercase().takeIf { it in Corners.LANG_CODES }?.let { copy(lang = it) } ?: this
 
     fun withQuantity(n: Int): ScanSheet = copy(quantity = n.coerceIn(1, 99))
 

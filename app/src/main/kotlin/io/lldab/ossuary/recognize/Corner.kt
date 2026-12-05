@@ -19,11 +19,16 @@ object Corners {
     private val SET_LANG = Regex(
         "\\b([A-Z0-9]{3,5})\\b(?:[^\\w\\n]|\\b[eE]\\b){0,6}\\b((?i:" + LANGS.keys.joinToString("|") + "))\\b",
     )
-    private val NUMBER = Regex("\\b0*(\\d{1,4}[a-z]?)(?:/\\d{1,4})?\\b")
+    // A number with a slash counts only over a 3-4 digit set total: "4/4" or "10/10" is a
+    // creature's power/toughness, never a collector number.
+    private val NUMBER = Regex("(?<![\\w/])0*(\\d{1,4}[a-z]?)(?:/\\d{3,4}\\b|(?![\\w/]))")
 
     // The number alone, when the set line is unreadable: only the printed forms that
     // nothing else on a card has: zero-padded ("0060") or over a 3-digit set total.
     private val LONE_NUMBER = Regex("\\b0+(\\d{1,3}[a-z]?)\\b|\\b(\\d{1,3}[a-z]?)/\\d{3}\\b")
+
+    /** Scryfall's language codes, the only ones a Card can have. */
+    val LANG_CODES: Set<String> = LANGS.values.toSet()
 
     fun parse(text: String): Corner? {
         val m = SET_LANG.find(text) ?: return LONE_NUMBER.find(text)?.let { n ->

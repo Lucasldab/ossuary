@@ -43,6 +43,7 @@ import androidx.core.content.ContextCompat
 import io.lldab.ossuary.data.AppContainer
 import io.lldab.ossuary.domain.Condition
 import io.lldab.ossuary.domain.Money
+import io.lldab.ossuary.recognize.Corners
 import io.lldab.ossuary.recognize.MlKitTextSource
 import io.lldab.ossuary.recognize.NameCatalog
 import io.lldab.ossuary.recognize.Recognition
@@ -123,6 +124,8 @@ fun ScanScreen(container: AppContainer) {
     var sheet by remember { mutableStateOf<ScanSheet?>(null) }
     var picking by remember { mutableStateOf(false) }
     var newLocation by remember { mutableStateOf(false) }
+    // set from the Add tap until the Cards are in: a second tap must not add them twice
+    var adding by remember { mutableStateOf(false) }
     val reading by inView.collectAsState()
     val seenAt by lastSeen.collectAsState()
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -215,7 +218,10 @@ fun ScanScreen(container: AppContainer) {
             ChoiceRow(s.finishes, s.finish, { it.label }) { sheet = s.copy(finish = it) }
             ChoiceRow(Condition.entries.toList(), s.condition, { it.name }) { sheet = s.copy(condition = it) }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(s.lang, { v -> sheet = s.copy(lang = v.lowercase().take(3)) }, singleLine = true,
+                // only a known code reaches the sheet: hearth refuses an empty one
+                var langText by remember(s.name) { mutableStateOf(s.lang) }
+                OutlinedTextField(langText, { v -> val t = v.take(3); langText = t; sheet = sheet?.withLang(t) }, singleLine = true,
+                    isError = langText.trim().lowercase() !in Corners.LANG_CODES,
                     label = { Text("Language") }, modifier = Modifier.size(width = 110.dp, height = 64.dp))
                 TextButton(onClick = { sheet = s.withQuantity(s.quantity - 1) }) { Text("−") }
                 Text("${s.quantity}", style = MaterialTheme.typography.titleMedium)
@@ -224,11 +230,16 @@ fun ScanScreen(container: AppContainer) {
             val location = state.defaultLocation
             if (location == null) Text("Sync with hearth first: there is no Location yet.", color = MaterialTheme.colorScheme.error)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(enabled = location != null && !s.loading, onClick = {
+                Button(enabled = location != null && !s.loading && !adding, onClick = {
                     val loc = location ?: return@Button
+                    adding = true
                     scope.launch {
-                        container.collection.add(s.draft(loc), s.quantity)
-                        close()
+                        try {
+                            container.collection.add(s.draft(loc), s.quantity)
+                            close()
+                        } finally {
+                            adding = false
+                        }
                         snackbar.currentSnackbarData?.dismiss()
                         snackbar.showSnackbar("Added ${s.quantity}× ${s.name}" + if (s.confirms) "" else " (Unconfirmed)")
                     }

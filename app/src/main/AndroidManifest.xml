@@ -20,10 +20,14 @@
         android:theme="@style/Theme.Ossuary"
         tools:targetApi="34">
 
+        <!-- Portrait only: turning the phone while holding a card would recreate the
+             Activity and drop the open scan sheet, picker and camera. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTask"
+            android:screenOrientation="portrait"
+            tools:ignore="DiscouragedApi,LockedOrientationActivity"
             android:theme="@style/Theme.Ossuary">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

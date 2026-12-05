@@ -24,4 +24,16 @@ class CornerTest {
     @Test fun paddedNumberAfterTheSetLineStillReads() =
         assertEquals(Corner("spm", "60", "en"), Corners.parse("SPM • EN RAOUL VITALE\nR 0060 MARVEL\n2025 Wizards"))
     @Test fun powerToughnessIsNotANumber() = assertNull(Corners.parse("4/4\nSPNENA"))
+
+    // A creature's power/toughness box sits near the corner; it is never the collector number.
+    @Test fun powerToughnessAboveTheNumberIsSkipped() =
+        assertEquals(Corner("mh3", "250", "en"), Corners.parse("4/4\n250/281 R\nMH3 • EN"))
+    @Test fun twoDigitPowerToughnessIsSkipped() =
+        assertEquals(Corner("mh3", "250", "en"), Corners.parse("10/10\n250/281 R\nMH3 • EN"))
+    @Test fun powerToughnessAloneBeforeTheSetLineIsNoNumber() = assertNull(Corners.parse("4/4\nMH3 • EN"))
+    @Test fun powerToughnessAfterTheSetLineIsNoNumber() {
+        assertNull(Corners.parse("MH3 • EN\n4/4"))
+        assertNull(Corners.parse("MH3 • EN\n10/10"))
+    }
+    @Test fun twoDigitPowerToughnessWithoutSetIsNoNumber() = assertNull(Corners.parse("10/10\nSPNENA"))
 }
