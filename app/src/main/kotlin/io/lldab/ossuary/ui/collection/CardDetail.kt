@@ -117,7 +117,8 @@ fun CardDetail(container: AppContainer, card: Card, onFits: ((String) -> Unit)? 
         }, onDismiss = { picking = false })
     }
 
-    var soldText by remember(c.uuid) { mutableStateOf("") }
+    // empty each time the dialog opens: a cancelled sale price is not kept
+    var soldText by remember(c.uuid, ask) { mutableStateOf("") }
     ask?.let { a ->
         AlertDialog(
             onDismissRequest = { ask = null }, shape = androidx.compose.ui.graphics.RectangleShape,
