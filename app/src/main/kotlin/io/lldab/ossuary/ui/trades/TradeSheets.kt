@@ -9,7 +9,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -32,6 +31,7 @@ import io.lldab.ossuary.domain.finishOptions
 import io.lldab.ossuary.domain.label
 import io.lldab.ossuary.ui.Amount
 import io.lldab.ossuary.ui.ChoiceRow
+import io.lldab.ossuary.ui.LocalNotifier
 import io.lldab.ossuary.ui.OneLine
 import io.lldab.ossuary.ui.Stepper
 import io.lldab.ossuary.ui.picker.PrintingPicker
@@ -47,6 +47,7 @@ fun GiveSheet(
 ) {
     val state by container.state.collectAsState()
     val scope = rememberCoroutineScope()
+    val notifier = LocalNotifier.current
     var picking by remember { mutableStateOf(false) }
     val d = state.draft(trade.uuid)
     val line = d?.takeIf { it.open }?.let { giveRows(it, state).find { r -> r.key == key } }
@@ -76,7 +77,13 @@ fun GiveSheet(
             if (next == null) Text("No more alike Cards free in the Collection.", style = MaterialTheme.typography.labelSmall, color = OnSurfaceMuted)
             TermButton("Change printing", { picking = true })
             Text("Changes these Cards in the Collection too.", style = MaterialTheme.typography.labelSmall, color = OnSurfaceMuted)
-            TextButton(onClick = onDismiss) { Text("Done") }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TermButton("Done", onDismiss)
+                TermButton("Remove", {
+                    onDismiss()
+                    notifier.removedGive(container, trade.uuid, line.cards.map { it.uuid })
+                })
+            }
         }
     }
     if (picking) {
@@ -92,6 +99,7 @@ fun GiveSheet(
 fun GetSheet(container: AppContainer, trade: TradeDraft, entryId: String, onDismiss: () -> Unit) {
     val state by container.state.collectAsState()
     val scope = rememberCoroutineScope()
+    val notifier = LocalNotifier.current
     var picking by remember { mutableStateOf(false) }
     val d = state.draft(trade.uuid)?.takeIf { it.open }
     val e = d?.get?.find { it.id == entryId }
@@ -111,7 +119,15 @@ fun GetSheet(container: AppContainer, trade: TradeDraft, entryId: String, onDism
             TermButton("Change printing", { picking = true })
             ChoiceRow(e.draft.printing?.finishOptions ?: Finish.entries.toList(), e.draft.finish, { it.label }) { f -> edit { it.withFinish(f) } }
             ChoiceRow(Condition.entries.toList(), e.draft.condition, { it.name }) { c -> edit { it.withCondition(c) } }
-            TextButton(onClick = onDismiss) { Text("Done") }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TermButton("Done", onDismiss)
+                TermButton("Remove", {
+                    onDismiss()
+                    notifier.undoable("Removed", act = { container.collection.editTrade(trade.uuid) { it.withoutGet(e.id) } }) {
+                        container.collection.editTrade(trade.uuid) { it.withGet(e) }
+                    }
+                })
+            }
         }
     }
     if (picking) {

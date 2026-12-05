@@ -1,6 +1,7 @@
 package io.lldab.ossuary.ui.trades
 
 import io.lldab.ossuary.ui.LocalNotifier
+import io.lldab.ossuary.ui.Notifier
 import io.lldab.ossuary.ui.TermButton
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
@@ -48,12 +49,9 @@ import io.lldab.ossuary.ui.CardRow
 import io.lldab.ossuary.ui.OneLine
 import io.lldab.ossuary.ui.SlimField
 import io.lldab.ossuary.ui.counted
-import io.lldab.ossuary.ui.tappable
 import io.lldab.ossuary.ui.theme.Bone
 import io.lldab.ossuary.ui.theme.OnSurfaceMuted
 import kotlinx.coroutines.launch
-
-private enum class Ask { UNDO }
 
 /** One Trade: open (editable) or completed (its frozen Trade values). Gone from both (deleted, undone): back. */
 @Composable
@@ -62,12 +60,11 @@ fun TradeScreen(container: AppContainer, uuid: String, onScan: () -> Unit, onBac
     BackHandler(onBack = onBack)
     val done = state.trade(uuid)
     val draft = state.draft(uuid)
-    var seen by remember(uuid) { mutableStateOf(false) }
-    if (done != null || draft != null) seen = true
     when {
         done != null -> CompletedView(container, state, done, onBack)
         draft != null -> OpenView(container, state, draft, onScan, onBack)
-        seen -> LaunchedEffect(uuid) { onBack() }
+        // deleted, undone, or never there (a restored route): once the database is read, go back
+        state.loaded -> LaunchedEffect(uuid) { onBack() }
         else -> Column(Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
             TextButton(onClick = onBack) { OneLine("← Trades") }
             Text("Opening the Trade…", color = OnSurfaceMuted)
@@ -128,12 +125,12 @@ private fun OpenView(container: AppContainer, state: CollectionState, d: TradeDr
             CardRow(
                 title = first?.let { "${row.cards.size}× ${it.name ?: "Unidentified Card"}" } ?: "A Card no longer in the Collection",
                 meta = first?.let(::cardMeta).orEmpty(), eur = price.eur, sek = price.sek,
-                modifier = if (d.open && first != null) Modifier.clickable { sheet = "give:${row.key}" } else Modifier,
-                trailing = if (d.open) ({
-                    TextButton(onClick = {
-                        edit { t -> row.missing?.let { t.withoutGive(it) } ?: row.cards.fold(t) { acc, c -> acc.withoutGive(c.uuid) } }
-                    }) { Text("×") }
-                }) else null,
+                modifier = when {
+                    !d.open -> Modifier
+                    first != null -> Modifier.clickable { sheet = "give:${row.key}" }
+                    // no Card to open a sheet on: a tap removes the line, with Undo
+                    else -> Modifier.clickable { notifier.removedGive(container, d.uuid, listOf(row.missing!!)) }
+                },
             )
         }
         item {
@@ -148,7 +145,6 @@ private fun OpenView(container: AppContainer, state: CollectionState, d: TradeDr
             CardRow(
                 title = getTitle(e), meta = getMeta(e), eur = price.eur, sek = price.sek,
                 modifier = if (d.open) Modifier.clickable { sheet = "get:${e.id}" } else Modifier,
-                trailing = if (d.open) ({ TextButton(onClick = { edit { it.withoutGet(e.id) } }) { Text("×") } }) else null,
             )
         }
         item {
@@ -165,12 +161,10 @@ private fun OpenView(container: AppContainer, state: CollectionState, d: TradeDr
             if (state.defaultLocation == null) Text("Sync with hearth first: there is no Location yet.", color = MaterialTheme.colorScheme.error)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TermButton("Complete", primary = true, enabled = d.open && !d.isEmpty && state.defaultLocation != null, onClick = {
-                    scope.launch { container.collection.complete(d.uuid) }
-                    notifier?.undoable("Trade completed") { container.collection.undoTrade(d.uuid) }
+                    notifier.undoable("Trade completed", act = { container.collection.complete(d.uuid) }) { container.collection.undoTrade(d.uuid) }
                 })
                 TermButton("Delete Trade", enabled = d.open, onClick = {
-                    scope.launch { container.collection.deleteTrade(d.uuid) }
-                    notifier?.undoable("Trade deleted") { container.collection.restoreTrade(d) }
+                    notifier.undoable("Trade deleted", act = { container.collection.deleteTrade(d.uuid); true }) { container.collection.restoreTrade(d) }
                 })
             }
         }
@@ -200,7 +194,7 @@ private fun GivePicker(state: CollectionState, trade: String, onPick: (String) -
                 LazyColumn(Modifier.heightIn(max = 360.dp)) {
                     items(rows, key = { it.uuid }) { c ->
                         val price = c.priceEur?.let { Money.parts(it, c.priceApprox, state.rates) } ?: Money.noPrice()
-                        CardRow(c.name ?: "Unidentified Card", cardMeta(c), price.eur, price.sek, Modifier.tappable { onPick(c.uuid) })
+                        CardRow("1× " + (c.name ?: "Unidentified Card"), cardMeta(c), price.eur, price.sek, Modifier.clickable { onPick(c.uuid) })
                     }
                 }
             }
@@ -213,7 +207,7 @@ private fun GivePicker(state: CollectionState, trade: String, onPick: (String) -
 @Composable
 private fun CompletedView(container: AppContainer, state: CollectionState, t: CompletedTrade, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
-    var ask by remember { mutableStateOf<Ask?>(null) }
+    var ask by remember { mutableStateOf(false) }
     val totals = t.totals(state.rates, state.cards)
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         item { TextButton(onClick = onBack) { OneLine("← Trades") } }
@@ -228,7 +222,7 @@ private fun CompletedView(container: AppContainer, state: CollectionState, t: Co
             items(t.side(side), key = { "${side.name}-${it.card}" }) { tc ->
                 val card = state.card(tc.card)
                 val price = tc.valueEur?.let { Money.parts(it, tc.valueApprox, state.rates) } ?: Money.noPrice()
-                CardRow(card?.let { it.name ?: "Unidentified Card" } ?: "A Card no longer in the Collection",
+                CardRow(card?.let { "1× " + (it.name ?: "Unidentified Card") } ?: "A Card no longer in the Collection",
                     card?.let(::cardMeta).orEmpty(), price.eur, price.sek)
             }
         }
@@ -237,15 +231,21 @@ private fun CompletedView(container: AppContainer, state: CollectionState, t: Co
                 style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Bone)
         }
         item { Text("Trade values are the Prices of the day the Trade completed.", style = MaterialTheme.typography.labelSmall, color = OnSurfaceMuted) }
-        if (canUndo(t, state, localNow())) item { TermButton("Undo Trade", { ask = Ask.UNDO }) }
+        if (canUndo(t, state, localNow())) item { TermButton("Undo Trade", { ask = true }) }
     }
-    if (ask == Ask.UNDO) {
+    if (ask) {
         AlertDialog(
-            onDismissRequest = { ask = null }, shape = androidx.compose.ui.graphics.RectangleShape,
+            onDismissRequest = { ask = false }, shape = androidx.compose.ui.graphics.RectangleShape,
             title = { Text("Undo this Trade?") },
             text = { Text("The Give side comes back to the Collection and the Get side's Cards are discarded. Only possible on the day it completed.") },
-            confirmButton = { TextButton(onClick = { ask = null; scope.launch { container.collection.undoTrade(t.uuid) } }) { Text("Undo") } },
-            dismissButton = { TextButton(onClick = { ask = null }) { Text("Cancel") } },
+            confirmButton = { TextButton(onClick = { ask = false; scope.launch { container.collection.undoTrade(t.uuid) } }) { Text("Undo") } },
+            dismissButton = { TextButton(onClick = { ask = false }) { Text("Cancel") } },
         )
     }
 }
+
+/** Remove [cards] from the Give side of [trade]; the snackbar's Undo puts them back. */
+internal fun Notifier.removedGive(container: AppContainer, trade: String, cards: List<String>) = undoable(
+    "Removed",
+    act = { container.collection.editTrade(trade) { t -> cards.fold(t) { acc, c -> acc.withoutGive(c) } } },
+) { container.collection.editTrade(trade) { t -> cards.fold(t) { acc, c -> acc.withGive(c) } } }

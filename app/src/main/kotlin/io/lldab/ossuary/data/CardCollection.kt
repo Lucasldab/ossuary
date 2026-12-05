@@ -62,6 +62,8 @@ data class CollectionState(
     val decks: List<Deck> = emptyList(),
     /** The open Trade whose Get side Scan adds to; null: Scan adds to the Collection. */
     val scanTrade: String? = null,
+    /** False only until the first read of the database: "not found" is not known yet. */
+    val loaded: Boolean = false,
 ) {
     val owned: List<Card> get() = cards.filter { it.goneAt == null }
     fun card(uuid: String): Card? = cards.find { it.uuid == uuid }
@@ -122,6 +124,7 @@ class CardCollection(
             trades = view.trades,
             decks = view.decks,
             scanTrade = scanTrade?.takeIf { s -> drafts.any { it.uuid == s && it.open } },
+            loaded = true,
         )
     }
 

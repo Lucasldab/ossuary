@@ -4,7 +4,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.foundation.selection.selectable
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.RectangleShape
@@ -13,7 +17,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import io.lldab.ossuary.ui.theme.OnBackground
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,6 +55,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import io.lldab.ossuary.data.CollectionState
@@ -133,11 +137,14 @@ fun SlimField(
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     val border = when {
+        !enabled -> MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
         isError -> MaterialTheme.colorScheme.error
         focused -> MaterialTheme.colorScheme.primary
         else -> MaterialTheme.colorScheme.outline
     }
-    val text = MaterialTheme.typography.bodyMedium.copy(color = textColor.takeOrElse { MaterialTheme.colorScheme.onSurface })
+    val text = MaterialTheme.typography.bodyMedium.copy(
+        color = textColor.takeOrElse { MaterialTheme.colorScheme.onSurface }.let { if (enabled) it else it.copy(alpha = 0.5f) },
+    )
     BasicTextField(
         value = value, onValueChange = onValueChange, modifier = modifier,
         enabled = enabled, singleLine = singleLine, maxLines = maxLines, textStyle = text,
@@ -189,13 +196,16 @@ fun TermButton(label: String, onClick: () -> Unit, enabled: Boolean = true, prim
     }
 }
 
-/** One option of a toggle row: a violet block with dark text when selected, plain text otherwise. */
+/**
+ * One option of a toggle row: a violet block with dark text when selected, plain text otherwise.
+ * [minHeight] is the touch target (40 dp; the colour chips use 32 dp).
+ */
 @Composable
-fun TextToggle(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun TextToggle(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, minHeight: Dp = 40.dp) {
     Box(
-        modifier.heightIn(min = 32.dp)
+        modifier.heightIn(min = minHeight)
             .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
-            .clickable(role = Role.RadioButton, onClick = onClick).padding(horizontal = 10.dp),
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick).padding(horizontal = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false,
@@ -209,21 +219,47 @@ fun Hairline() {
     HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
 }
 
-/** Shows a snackbar with Undo for an action that already happened; the undo runs only on a tap. */
+/**
+ * The app's one snackbar with Undo. [scope] must outlive every screen (the activity's): [act] and the undo
+ * run there, never in a screen's scope, so leaving the screen cannot cancel either.
+ */
 class Notifier(private val host: SnackbarHostState, private val scope: CoroutineScope) {
-    fun undoable(message: String, onUndo: suspend () -> Unit) {
+    /**
+     * Runs [act] (false: it did nothing, no snackbar), then shows [message] with Undo; a tap runs [undo].
+     * Both steps are not cancellable once started.
+     */
+    fun undoable(message: String, act: suspend () -> Boolean = { true }, undo: suspend () -> Unit) {
         scope.launch {
+            if (!withContext(NonCancellable) { act() }) return@launch
             host.currentSnackbarData?.dismiss()
-            if (host.showSnackbar(message, actionLabel = "Undo", duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) onUndo()
+            if (host.showSnackbar(message, actionLabel = "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) {
+                withContext(NonCancellable) { undo() }
+            }
         }
     }
 }
 
-val LocalNotifier = staticCompositionLocalOf<Notifier?> { null }
+/** The snackbar host in terminal style: dark block, 1 dp outline, mono Bone text, violet action, square. */
+@Composable
+fun TermSnackbarHost(host: SnackbarHostState) {
+    SnackbarHost(host) { data ->
+        Row(
+            Modifier.padding(8.dp).fillMaxWidth().background(Color(0xFF151515))
+                .border(1.dp, MaterialTheme.colorScheme.outline).padding(start = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(data.visuals.message, Modifier.weight(1f).padding(vertical = 8.dp), style = MaterialTheme.typography.bodyMedium, color = Bone)
+            data.visuals.actionLabel?.let { TermButton(it, { data.performAction() }, primary = true) }
+        }
+    }
+}
+
+val LocalNotifier = staticCompositionLocalOf<Notifier> { error("no Notifier provided") }
 
 /**
- * A row of two fixed lines: [title] and [eur] on the first, [meta] and [sek] on the second. The texts yield
- * (one line, ellipsis); the prices never wrap. [trailing] sits after both lines, centred.
+ * A row of two fixed lines: [title] and [eur] on the first, [meta] and [sek] on the second; every row is
+ * the same height, and the hairline runs the full width. The texts yield (one line, ellipsis); the prices
+ * never wrap. Make it tappable with `Modifier.clickable`, not [tappable], so the hairline stays full width.
  */
 @Composable
 fun CardRow(
@@ -232,11 +268,9 @@ fun CardRow(
     eur: String,
     sek: String?,
     modifier: Modifier = Modifier,
-    trailing: @Composable (() -> Unit)? = null,
 ) {
     Column(modifier.fillMaxWidth()) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 12.dp), verticalArrangement = Arrangement.Center) {
             Row(verticalAlignment = Alignment.Bottom) {
                 OneLine(title, Modifier.weight(1f), MaterialTheme.typography.bodyMedium)
                 Text(eur, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodySmall, color = Bone, softWrap = false, maxLines = 1)
@@ -246,9 +280,7 @@ fun CardRow(
                 Text(sek ?: " ", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelSmall, color = OnSurfaceMuted, softWrap = false, maxLines = 1)
             }
         }
-        trailing?.invoke()
-    }
-    Hairline()
+        Hairline()
     }
 }
 

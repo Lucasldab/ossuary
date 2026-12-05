@@ -177,7 +177,7 @@ fun ScanScreen(container: AppContainer) {
         }
         Column(Modifier.fillMaxWidth().background(Background.copy(alpha = 0.85f)).padding(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                                LocationMenu(state.locations, state.defaultLocation, onSelect = { uuid ->
+                LocationMenu(state.locations, state.defaultLocation, onSelect = { uuid ->
                     uuid?.let { scope.launch { container.collection.setDefaultLocation(it) } }
                 }, allowAll = false, onNew = { newLocation = true }, prefix = "to")
             }
@@ -190,10 +190,9 @@ fun ScanScreen(container: AppContainer) {
                     if (state.scanTrade == null) {
                         OneLine("Scans go to the Collection", style = MaterialTheme.typography.labelMedium)
                     } else {
-                        OneLine("Scans go to the Get side of", style = MaterialTheme.typography.labelMedium)
                         var open by remember { mutableStateOf(false) }
                         Box {
-                            MenuChip("to: ${state.draft(state.scanTrade!!)?.label ?: "a Trade"} ▾") { open = true }
+                            MenuChip("to: Get side of ${state.draft(state.scanTrade!!)?.label ?: "a Trade"} ▾") { open = true }
                             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                                 for (t in openTrades) DropdownMenuItem(text = { Text(t.label) }, onClick = {
                                     open = false
@@ -212,7 +211,7 @@ fun ScanScreen(container: AppContainer) {
             Text(it, style = MaterialTheme.typography.titleLarge, modifier = Modifier.align(Alignment.Center)
                 .background(Background.copy(alpha = 0.7f)).padding(8.dp))
         }
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+        Box(Modifier.align(Alignment.BottomCenter)) { io.lldab.ossuary.ui.TermSnackbarHost(snackbar) }
     }
 
     if (newLocation) {
