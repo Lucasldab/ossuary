@@ -23,8 +23,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -91,7 +89,6 @@ fun ScanScreen(container: AppContainer) {
     val state by container.state.collectAsState()
     val scope = rememberCoroutineScope()
     val notifier = LocalNotifier.current
-    val snackbar = remember { SnackbarHostState() }
 
     var hasCamera by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
@@ -169,10 +166,7 @@ fun ScanScreen(container: AppContainer) {
         recognitions.collect { rec ->
             when (rec) {
                 is Recognition.Card -> if (sheet == null) open(ScanSheet.of(rec))
-                Recognition.Token -> scope.launch {
-                    snackbar.currentSnackbarData?.dismiss()
-                    snackbar.showSnackbar("Tokens and emblems are not Cards")
-                }
+                Recognition.Token -> notifier.say("Tokens and emblems are not Cards", short = true)
             }
         }
     }
@@ -193,7 +187,7 @@ fun ScanScreen(container: AppContainer) {
             if (state.scanTrade == null) LotLine(state, closing = state.openLot?.let { notifier.isPending(it.uuid) } == true,
                 onOpen = { label, cost ->
                     scope.launch {
-                        if (container.collection.openLot(label, cost) == null) snackbar.showSnackbar("Close the open Lot first")
+                        if (container.collection.openLot(label, cost) == null) notifier.say("Close the open Lot first", short = true)
                     }
                 },
                 onClose = { closeLot(it) })
@@ -227,7 +221,6 @@ fun ScanScreen(container: AppContainer) {
             Text(it, style = MaterialTheme.typography.titleLarge, modifier = Modifier.align(Alignment.Center)
                 .background(Background.copy(alpha = 0.7f)).padding(8.dp))
         }
-        Box(Modifier.align(Alignment.BottomCenter)) { io.lldab.ossuary.ui.TermSnackbarHost(snackbar) }
     }
 
     if (newLocation) {
@@ -291,8 +284,8 @@ fun ScanScreen(container: AppContainer) {
                         } finally {
                             adding = false
                         }
-                        snackbar.currentSnackbarData?.dismiss()
-                        snackbar.showSnackbar(
+                        // the app's one snackbar: a Lot close's Undo is never hidden under a second one
+                        notifier.say(short = true, message =
                             if (!added) "That Trade is no longer open"
                             else "Added ${s.quantity}× ${s.name}" + (if (trade != null) " to the Get side" else state.openLot?.let { " to Lot ${it.label}" } ?: "") +
                                 if (s.confirms) "" else " (Unconfirmed)")

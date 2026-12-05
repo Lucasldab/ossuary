@@ -231,10 +231,10 @@ class Notifier(
     private val durable: CoroutineScope = scope,
 ) {
     /** A plain message, no Undo. */
-    fun say(message: String) {
+    fun say(message: String, short: Boolean = false) {
         scope.launch {
             host.currentSnackbarData?.dismiss()
-            host.showSnackbar(message, duration = SnackbarDuration.Long)
+            host.showSnackbar(message, duration = if (short) SnackbarDuration.Short else SnackbarDuration.Long)
         }
     }
 
