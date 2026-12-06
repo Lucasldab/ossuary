@@ -35,7 +35,7 @@ private val cheapestFirst = compareBy<Card> { it.priceEur == null }.thenBy { it.
 
 fun build(deck: Deck, decks: List<Deck>, cards: List<Card>, locationName: (String) -> String?): Build? {
     val box = deck.location ?: return null
-    val boxOwners = decks.filter { it.uuid != deck.uuid && it.location != null }.associate { it.location!! to it.name }
+    val boxOwners = decks.filter { it.uuid != deck.uuid && it.location != null && it.location != box }.associate { it.location!! to it.name }
     val allBoxes = boxes(decks) + box
     val byKey = live(cards).groupBy { nameKey(it.name!!) }
     val counted = { key: String -> deck.basicLands || key !in BASIC_LANDS }
@@ -52,16 +52,27 @@ fun build(deck: Deck, decks: List<Deck>, cards: List<Card>, locationName: (Strin
         if (w.image == null) w.image = l.imageId
     }
     val usedInBox = HashMap<String, Int>()
+    val claimed = HashMap<Pair<String, String>, Int>()
     val lines = wants.map { (k, w) ->
         val mine = byKey[k.first].orEmpty()
         val inBox = mine.count { it.location == box }
         val built = minOf(w.qty, inBox - (usedInBox[k.first] ?: 0)).coerceAtLeast(0)
         usedInBox[k.first] = (usedInBox[k.first] ?: 0) + built
-        val elsewhere = mine.filter { it.location !in allBoxes }.groupBy { it.location }
-            .map { (loc, cs) -> Place(loc, locationName(loc) ?: "another Location", cs.size) }
-            .sortedWith(compareByDescending<Place> { it.count }.thenBy { it.name })
-        val inDecks = mine.filter { it.location in boxOwners }.groupBy { it.location }
-            .map { (loc, cs) -> Place(loc, boxOwners.getValue(loc), cs.size) }.sortedBy { it.name }
+        var left = w.qty - built
+        // Each copy outside the box is claimed by one line only: main lines first, later lines see what is left.
+        fun claim(loc: String, cs: List<Card>, label: String): Place? {
+            val n = minOf(left, cs.size - (claimed[k.first to loc] ?: 0))
+            if (n <= 0) return null
+            claimed[k.first to loc] = (claimed[k.first to loc] ?: 0) + n
+            left -= n
+            return Place(loc, label, n)
+        }
+        val elsewhere = mine.filter { it.location !in allBoxes }.groupBy { it.location }.entries
+            .sortedWith(compareByDescending<Map.Entry<String, List<Card>>> { it.value.size }.thenBy { locationName(it.key) ?: "another Location" })
+            .mapNotNull { (loc, cs) -> claim(loc, cs, locationName(loc) ?: "another Location") }
+        val inDecks = mine.filter { it.location in boxOwners }.groupBy { it.location }.entries
+            .sortedBy { boxOwners.getValue(it.key) }
+            .mapNotNull { (loc, cs) -> claim(loc, cs, boxOwners.getValue(loc)) }
         BuildLine(w.name, w.side, w.qty, built, elsewhere, inDecks, w.price,
             mine.firstNotNullOfOrNull { it.scryfallId } ?: w.image, lineFinish(mine.map { it.finish }))
     }

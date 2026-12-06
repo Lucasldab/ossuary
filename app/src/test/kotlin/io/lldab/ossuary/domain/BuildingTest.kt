@@ -77,4 +77,49 @@ class BuildingTest {
         assertEquals("scan", returnTo(c.copy(cameFrom = "zbox"), setOf("zbox", "scan"), setOf("box", "zbox"), "scan"))
         assertEquals("scan", returnTo(c.copy(cameFrom = null), setOf("scan"), setOf("box"), "scan"))
     }
+
+    @Test fun aCopyOutsideTheBoxIsClaimedByOneLineMainFirst() {
+        val d = deck("d", "Mohiam", "box", DeckLine("Opt", 3), DeckLine("Opt", 1, Board.SIDEBOARD))
+        val cards = listOf(card("o1", "Opt", "box"), card("o2", "Opt", "binder"))
+        val b = build(d, listOf(d), cards, names)!!
+        val main = b.lines.single { !it.side }; val side = b.lines.single { it.side }
+        assertEquals(Triple(1, listOf(Place("binder", "Binder", 1)), 1), Triple(main.built, main.elsewhere, main.missing))
+        assertEquals(Triple(0, emptyList<Place>(), 1), Triple(side.built, side.elsewhere, side.missing))
+        assertEquals(1, b.movable)
+        assertEquals(1, pickAll(b, cards, boxes(listOf(d))).size)
+    }
+
+    @Test fun aFullyBuiltMainLineLeavesTheBinderCopyToTheSideLine() {
+        val d = deck("d", "Mohiam", "box", DeckLine("Opt", 1), DeckLine("Opt", 1, Board.SIDEBOARD))
+        val cards = listOf(card("o1", "Opt", "box"), card("o2", "Opt", "binder"))
+        val b = build(d, listOf(d), cards, names)!!
+        val side = b.lines.single { it.side }
+        assertEquals(listOf(Place("binder", "Binder", 1)), side.elsewhere); assertEquals(0, side.missing)
+        assertEquals(1, b.movable)
+        assertEquals(1, pickAll(b, cards, boxes(listOf(d))).size)
+    }
+
+    @Test fun twoDecksSharingOneBoxDoNotCountEachOther() {
+        val a = deck("a", "A", "box", DeckLine("Opt", 2)); val c = deck("b", "B", "box")
+        val l = build(a, listOf(a, c), listOf(card("o1", "Opt", "box")), names)!!.lines.single()
+        assertEquals(Triple(1, emptyList<Place>(), 1), Triple(l.built, l.inDecks, l.missing))
+    }
+
+    @Test fun basicsCountWhenTheDeckCountsThem() {
+        val d = deck("d", "Mohiam", "box", DeckLine("Island", 3), basics = true)
+        val b = build(d, listOf(d), listOf(card("i1", "Island", "box"), card("i2", "Island", "binder")), names)!!
+        assertEquals(1 to 3, b.mainBuilt to b.mainWanted); assertEquals(1, b.movable)
+    }
+
+    @Test fun unknownLinesAreIgnored() {
+        val d = deck("d", "Mohiam", "box", DeckLine("Nonsense", 2, known = false), DeckLine("Opt"))
+        assertEquals(listOf("Opt"), build(d, listOf(d), emptyList(), names)!!.lines.map { it.name })
+    }
+
+    @Test fun aNamelessCardInTheBoxIsNeitherBuiltNorOut() {
+        val d = deck("d", "Mohiam", "box", DeckLine("Opt"))
+        val nameless = Card(uuid = "n", status = Status.UNIDENTIFIED, location = "box", scannedAt = "2026-12-06T10:00:00")
+        val b = build(d, listOf(d), listOf(nameless), names)!!
+        assertEquals(0, b.mainBuilt); assertTrue(b.out.isEmpty())
+    }
 }
