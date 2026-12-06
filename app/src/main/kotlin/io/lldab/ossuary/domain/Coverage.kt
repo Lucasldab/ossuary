@@ -80,7 +80,9 @@ private fun wants(deck: Deck, basics: Boolean): Map<String, Want> {
  * than all of them want together, is Shared here. [locationName] names a Location uuid.
  */
 fun coverage(deck: Deck, decks: List<Deck>, cards: List<Card>, locationName: (String) -> String?): Coverage {
-    val owned = cards.filter { it.goneAt == null && it.name != null }.groupBy { nameKey(it.name!!) }
+    // a kept-out copy is not owned for Decks, unless it already sits in this Deck's box
+    val owned = cards.filter { it.goneAt == null && it.name != null && (!it.keepOut || (deck.location != null && it.location == deck.location)) }
+        .groupBy { nameKey(it.name!!) }
     val others = decks.filter { it.uuid != deck.uuid }.map { it.name to wants(it, it.basicLands) }
     val basics = if (deck.basicLands) 0 else wants(deck, basics = true).filterKeys { it in BASIC_LANDS }.values.sumOf { it.quantity }
     var have = basics

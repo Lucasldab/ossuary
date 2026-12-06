@@ -31,6 +31,14 @@ class CoverageTest {
         assertTrue(c.shared.isEmpty())
     }
 
+    @Test fun aKeptOutCopyIsNotOwnedUnlessItIsInTheDecksBox() {
+        val d = deck("d1", "Mohiam", DeckLine("Sol Ring", 1, priceEur = 1.5), DeckLine("Opt", 1, priceEur = 0.1), location = "box")
+        val c = cov(d, listOf(card("Sol Ring").copy(keepOut = true), card("Opt", location = "box").copy(keepOut = true)))
+        assertEquals(1 to 2, c.have to c.want)
+        assertEquals(listOf(MissingRow("Sol Ring", 1, 0, 1.5)), c.missing)
+        assertEquals(listOf("Opt"), c.owned.map { it.name })
+    }
+
     @Test fun ownedLinesCarryTheirFinish() {
         val d = deck("d1", "M", DeckLine("Opt", 1), DeckLine("Sol Ring", 1), DeckLine("Bolt", 1), DeckLine("Ponder", 2), DeckLine("Brainstorm", 1),
             DeckLine("Gone Foil", 1))
