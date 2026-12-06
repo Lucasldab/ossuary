@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import io.lldab.ossuary.ui.SlimField
 import io.lldab.ossuary.ui.tappable
 import kotlinx.coroutines.Dispatchers
@@ -30,6 +31,7 @@ fun searchNames(names: List<String>, query: String, limit: Int = 20): List<Strin
 @Composable
 fun NameSearchField(names: List<String>, onPick: (String) -> Unit, modifier: Modifier = Modifier, emphasised: Boolean = false) {
     var query by remember { mutableStateOf("") }
+    val focus = LocalFocusManager.current
     Column(modifier) {
         SlimField(
             query, { query = it }, if (emphasised) "Can't read it? Search by name" else "Search by name",
@@ -48,7 +50,8 @@ fun NameSearchField(names: List<String>, onPick: (String) -> Unit, modifier: Mod
             }
         }
         for (name in hits) {
-            Text(name, Modifier.tappable { query = ""; onPick(name) })
+            // a pick ends the typing: a focused field kept the keyboard up under the sheet and after it
+            Text(name, Modifier.tappable { query = ""; focus.clearFocus(); onPick(name) })
         }
     }
 }
