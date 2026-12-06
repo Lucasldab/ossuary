@@ -142,13 +142,14 @@ fun CollectionScreen(container: AppContainer, initialQuery: String? = null, onOp
     Column(Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
         val shown = rows.flatMap { it.cards }
         val total = Money.total(shown)
-        if (selecting) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        // both lines as tall as the bar's chips: the list must not jump under a finger that has just long-pressed
+        if (selecting) Row(Modifier.fillMaxWidth().heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically) {
             val chosen = rows.filter { it.key in selection.keys }
             OneLine("${counted(chosen.size, "row")} · ${counted(chosen.sumOf { it.cards.size }, "Card")}",
                 Modifier.weight(1f), MaterialTheme.typography.titleMedium)
             LocationMenu(state.locations, null, onSelect = { it?.let(::moveTo) }, allowAll = false, onNew = null, chip = "move ›")
             MenuChip("cancel") { selection = selection.clear() }
-        } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        } else Row(Modifier.fillMaxWidth().heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically) {
             Amount(if (sold) Money.both(Costs.cents(shown.sumOf { it.soldEur ?: 0.0 }), state.rates) else Money.totalText(total, state.rates),
                 Modifier.alignByBaseline(), MaterialTheme.typography.titleMedium, softWrap = false, maxLines = 1)
             OneLine(
