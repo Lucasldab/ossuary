@@ -70,13 +70,35 @@ class BuildingTest {
     @Test fun pickFromTakesTheCheapestInThatBox() =
         assertEquals("s2", pickFrom("Sol Ring", listOf(card("s1", "Sol Ring", "zbox", 2.0), card("s2", "Sol Ring", "zbox", 1.0)), "zbox")?.uuid)
 
+    private fun locs(vararg n: Pair<String, String>) = n.map { Location(it.first, it.second) }
+
     @Test fun returnToPrefersWhereItCameFrom() {
         val c = card("o", "Opt", "box").copy(cameFrom = "binder")
-        assertEquals("binder", returnTo(c, setOf("binder", "scan"), setOf("box"), "scan"))
-        assertEquals("scan", returnTo(c.copy(cameFrom = "gone-loc"), setOf("binder", "scan"), setOf("box"), "scan"))
-        assertEquals("scan", returnTo(c.copy(cameFrom = "zbox"), setOf("zbox", "scan"), setOf("box", "zbox"), "scan"))
-        assertEquals("scan", returnTo(c.copy(cameFrom = null), setOf("scan"), setOf("box"), "scan"))
+        val all = locs("binder" to "Binder", "scan" to "Scan", "box" to "Deck: Mohiam")
+        assertEquals("binder", returnTo(c, all, setOf("box"), "scan"))
+        assertEquals("scan", returnTo(c.copy(cameFrom = "gone-loc"), all, setOf("box"), "scan"))
+        assertEquals("scan", returnTo(c.copy(cameFrom = "zbox"), all + locs("zbox" to "Deck: Zevlor"), setOf("box", "zbox"), "scan"))
+        assertEquals("scan", returnTo(c.copy(cameFrom = null), all, setOf("box"), "scan"))
     }
+
+    @Test fun returnToSkipsAScanLocationThatIsABox() {
+        val c = card("o", "Opt", "box")
+        val all = locs("box" to "Deck: Mohiam", "z" to "Zeta", "a" to "Alpha")
+        assertEquals("a", returnTo(c, all, setOf("box"), "box"))
+        assertEquals("a", returnTo(c.copy(cameFrom = "box"), all, setOf("box"), "box"))
+    }
+
+    @Test fun returnToIsNullWhenEveryLocationIsABox() =
+        assertNull(returnTo(card("o", "Opt", "box"), locs("box" to "Deck: Mohiam", "b2" to "Deck: B"), setOf("box", "b2"), "box"))
+
+    @Test fun decksSharingABoxDoNotListEachOthersCardsOut() {
+        val a = deck("a", "A", "box", DeckLine("Opt"))
+        val b = deck("b", "B", "box", DeckLine("Duress"))
+        val cards = listOf(card("o", "Opt", "box"), card("d", "Duress", "box"), card("s", "Shock", "box"))
+        assertEquals(listOf("s"), build(a, listOf(a, b), cards, names)!!.out.map { it.uuid })
+        assertEquals(listOf("s"), build(b, listOf(a, b), cards, names)!!.out.map { it.uuid })
+    }
+
 
     @Test fun aCopyOutsideTheBoxIsClaimedByOneLineMainFirst() {
         val d = deck("d", "Mohiam", "box", DeckLine("Opt", 3), DeckLine("Opt", 1, Board.SIDEBOARD))

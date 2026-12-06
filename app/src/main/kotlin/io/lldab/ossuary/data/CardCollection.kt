@@ -123,6 +123,7 @@ class CardCollection(
 ) {
     private val dao = db.dao()
     private val syncing = Mutex()
+    private val building = Mutex()
     private val status = MutableStateFlow(HearthStatus.UNKNOWN)
 
     val state: Flow<CollectionState> = combine(
@@ -396,10 +397,10 @@ class CardCollection(
      * The box [deck] is built in: its Location; else a Location named exactly `Deck: <name>`; else a new one. A Deck
      * without a box gets it in one change. Null for an unknown Deck.
      */
-    suspend fun startBuilding(deck: String): String? {
+    suspend fun startBuilding(deck: String): String? = building.withLock {
         val s = current()
-        val d = s.deck(deck) ?: return null
-        d.location?.let { return it }
+        val d = s.deck(deck) ?: return@withLock null
+        d.location?.let { return@withLock it }
         val name = "Deck: ${d.name}"
         val existing = s.locations.find { it.name == name }
         val box = existing?.uuid ?: newId()
@@ -408,7 +409,7 @@ class CardCollection(
             Command.SetDeck(newId(), d.uuid, d.name, box, d.basicLands),
         )
         enqueue(commands, null, "Build ${d.name}")
-        return box
+        box
     }
 
     /** The cheapest copy of [name] outside every box into [deck]'s box. Null when there is no box or no such Card. */
@@ -441,15 +442,15 @@ class CardCollection(
     /** Each of [cards] out of its box to where it came from (else the Scan Location). */
     suspend fun takeOut(cards: List<String>): Moved? {
         val s = current()
-        val scan = s.defaultLocation ?: return null
-        val locations = s.locations.map { it.uuid }.toSet()
+        val scan = s.defaultLocation
         val boxes = boxes(s.decks)
         val picked = cards.mapNotNull { s.card(it) }.filter { it.goneAt == null }
         if (picked.isEmpty()) return null
-        val moves = picked.map { it to returnTo(it, locations, boxes, scan) }
+        val moves = picked.mapNotNull { c -> returnTo(c, s.locations, boxes, scan)?.let { c to it } }
+        if (moves.isEmpty()) return null
         enqueue(moves.map { (c, to) -> Command.Move(newId(), c.uuid, to) }, null,
-            if (moves.size == 1) "Take out 1× ${picked.single().name ?: "Card"}" else "Take out ${moves.size} Cards")
-        return Moved(picked.map { it.uuid to it.location })
+            if (moves.size == 1) "Take out 1× ${moves.single().first.name ?: "Card"}" else "Take out ${moves.size} Cards")
+        return Moved(moves.map { (c, _) -> c.uuid to c.location })
     }
 
     /** Move every Card in [m] back to the Location it was in. */

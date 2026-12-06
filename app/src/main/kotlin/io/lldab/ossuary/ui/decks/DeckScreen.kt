@@ -91,6 +91,8 @@ fun DeckScreen(container: AppContainer, uuid: String, onFind: (String) -> Unit, 
         var moved: Moved? = null
         notifier.undoable(message, act = { moved = act(); moved != null }) { moved?.let { cards.undoMoves(it) } }
     }
+    fun takingOut(message: String, ids: List<String>) =
+        moving(message) { cards.takeOut(ids).also { if (it == null) notifier.say("No Location to take it out to") } }
     val rates = state.rates
     val body = MaterialTheme.typography.bodyMedium
     val small = MaterialTheme.typography.labelSmall
@@ -155,10 +157,10 @@ fun DeckScreen(container: AppContainer, uuid: String, onFind: (String) -> Unit, 
                 items(b.out, key = { "x:" + it.uuid }) { card ->
                     CardRow(card.name ?: "Unidentified Card", "take out ›", card.priceEur?.let { Money.eur(it) }.orEmpty(),
                         card.priceEur?.let { rates?.let { x -> Money.sek(it, x) } },
-                        Modifier.clickable { moving(tookText(1, card.name)) { cards.takeOut(listOf(card.uuid)) } },
+                        Modifier.clickable { takingOut(tookText(1, card.name), listOf(card.uuid)) },
                         thumb = rowsView, imageUrl = if (rowsView) container.cardImage(card, small = true) else null, finish = card.finish)
                 }
-                item { TermButton("take all out ›", { moving(tookAllText(b.out)) { cards.takeOut(b.out.map { it.uuid }) } }) }
+                item { TermButton("take all out ›", { takingOut(tookAllText(b.out), b.out.map { it.uuid }) }) }
             }
         }
         if (b == null && c.missing.isNotEmpty()) {

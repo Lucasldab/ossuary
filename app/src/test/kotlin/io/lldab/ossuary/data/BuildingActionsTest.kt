@@ -8,6 +8,8 @@ import io.lldab.ossuary.domain.Deck
 import io.lldab.ossuary.domain.DeckLine
 import io.lldab.ossuary.domain.Location
 import io.lldab.ossuary.domain.Status
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -203,5 +205,32 @@ class BuildingActionsTest {
     @Test fun takeOutOfNothingIsNull() = runTest {
         seed(deckBox = "mbox")
         assertNull(collection.takeOut(emptyList()))
+    }
+
+    @Test fun takeOutGoesToTheFirstNonBoxLocationWhenScanIsABox() = runTest {
+        seed(deckBox = "mbox")
+        collection.setDefaultLocation("zbox")
+        val m = collection.takeOut(listOf("zr"))!!
+        assertEquals(listOf("zr" to "zbox"), m.moves)
+        assertEquals("binder", state().card("zr")!!.location)
+    }
+
+    @Test fun takeOutIsNullWhenEveryLocationIsABox() = runTest {
+        hearth.locations.clear()
+        hearth.locations += Location("zbox", "Deck: Zevlor")
+        hearth.cards["zr"] = card("zr", "Sol Ring", "zbox")
+        hearth.decks["z"] = Deck("z", "Zevlor", Deck.PASTED, "zbox", cards = listOf(DeckLine("Opt")))
+        collection.sync(); hearth.reachable = false
+        collection.setDefaultLocation("zbox")
+        assertNull(collection.takeOut(listOf("zr")))
+        assertEquals(0, outbox().size)
+    }
+
+    @Test fun doubleStartBuildingEnqueuesOnce() = runTest {
+        seed()
+        val both = listOf(async { collection.startBuilding("m") }, async { collection.startBuilding("m") }).awaitAll()
+        assertEquals(1, both.toSet().size)
+        assertEquals(1, outbox().filterIsInstance<Command.AddLocation>().size)
+        assertEquals(1, outbox().filterIsInstance<Command.SetDeck>().size)
     }
 }

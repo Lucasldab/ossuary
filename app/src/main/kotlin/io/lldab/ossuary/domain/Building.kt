@@ -76,7 +76,14 @@ fun build(deck: Deck, decks: List<Deck>, cards: List<Card>, locationName: (Strin
         BuildLine(w.name, w.side, w.qty, built, elsewhere, inDecks, w.price,
             mine.firstNotNullOfOrNull { it.scryfallId } ?: w.image, lineFinish(mine.map { it.finish }))
     }
-    val wantedPerKey = wants.entries.groupBy({ it.key.first }, { it.value.qty }).mapValues { it.value.sum() }
+    // Decks sharing this box each want their own Cards: only what none of them wants is out.
+    val wantedPerKey = HashMap<String, Int>()
+    for (d in decks.filter { it.uuid != deck.uuid && it.location == box } + deck) for (l in d.cards) {
+        if (!l.known) continue
+        val key = nameKey(l.name)
+        if (!d.basicLands && key in BASIC_LANDS) continue
+        wantedPerKey[key] = (wantedPerKey[key] ?: 0) + l.quantity
+    }
     val out = live(cards).filter { it.location == box && counted(nameKey(it.name!!)) }.groupBy { nameKey(it.name!!) }
         .flatMap { (key, cs) -> cs.sortedWith(cheapestFirst).drop(wantedPerKey[key] ?: 0) }
         .sortedWith(compareByDescending<Card> { it.priceEur ?: -1.0 }.thenBy { it.name })
@@ -100,6 +107,11 @@ fun pickAll(build: Build, cards: List<Card>, boxes: Set<String>): List<Card> {
 fun pickFrom(name: String, cards: List<Card>, box: String): Card? =
     live(cards).filter { nameKey(it.name!!) == nameKey(name) && it.location == box }.minWithOrNull(cheapestFirst)
 
-/** Where `take out ›` sends [card]: where it came from while that Location exists and is no box, else the Scan Location. */
-fun returnTo(card: Card, locations: Set<String>, boxes: Set<String>, scanLocation: String): String =
-    card.cameFrom?.takeIf { it in locations && it !in boxes } ?: scanLocation
+/**
+ * Where `take out ›` sends [card]: where it came from while that Location exists and is no box; else the Scan
+ * Location when it is no box; else the first Location by name that is no box; else null.
+ */
+fun returnTo(card: Card, locations: List<Location>, boxes: Set<String>, scanLocation: String?): String? =
+    card.cameFrom?.takeIf { c -> c !in boxes && locations.any { it.uuid == c } }
+        ?: scanLocation?.takeIf { it !in boxes }
+        ?: locations.filter { it.uuid !in boxes }.minWithOrNull(compareBy<Location> { it.name }.thenBy { it.uuid })?.uuid
