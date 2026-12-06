@@ -24,7 +24,8 @@ as waiting for colours.
 Settings' `digital printings: off` (the default) keeps Magic Online and Arena-only printings and
 Alchemy cards out of every list of printings and out of name search.
 
-A long press on a Collection row selects it; drag without lifting to select every row up to the finger.
+A long press on a Collection row selects it; drag without lifting to select every row up to the finger
+(hold near the top or bottom edge and the list scrolls on).
 Taps then add or remove rows, and `move ›` puts all their Cards in one Location, with Undo.
 
 ## Decks

@@ -80,6 +80,9 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.platform.LocalDensity
 import kotlinx.coroutines.launch
 
 @Composable
@@ -194,6 +197,7 @@ fun CollectionScreen(container: AppContainer, initialQuery: String? = null, onOp
         }
         if (rows.isEmpty()) Text(if (query.isBlank()) "No Cards here yet." else "No Cards match.", Modifier.padding(12.dp), color = OnSurfaceMuted)
         val listState = rememberLazyListState()
+        var finger by remember { mutableStateOf<Offset?>(null) }
         val haptics = LocalHapticFeedback.current
         val grid = view == ListView.GRID
         val order by rememberUpdatedState(keys)
@@ -205,9 +209,27 @@ fun CollectionScreen(container: AppContainer, initialQuery: String? = null, onOp
                         selection = selection.dragStart(order, i)
                     } != null
                 },
-                onDrag = { at -> rowAt(listState, at, size.width, grid, order.size, exact = false)?.let { selection = selection.dragTo(order, it) } },
-                onEnd = { selection = selection.dragEnd() },
+                onDrag = { at ->
+                    finger = at
+                    rowAt(listState, at, size.width, grid, order.size, exact = false)?.let { selection = selection.dragTo(order, it) }
+                },
+                onEnd = { finger = null; selection = selection.dragEnd() },
             )
+        }
+        // a finger held near the top or bottom scrolls the list, and the range follows the row now under it
+        val density = LocalDensity.current
+        LaunchedEffect(finger != null) {
+            val edge = with(density) { EDGE_BAND.toPx() }
+            val max = with(density) { EDGE_MAX_STEP.toPx() }
+            while (true) {
+                val at = finger ?: break
+                val view = listState.layoutInfo.viewportSize
+                val v = edgeSpeed(at.y, view.height.toFloat(), edge, max)
+                if (v != 0f && listState.scrollBy(v) != 0f) {
+                    rowAt(listState, at, view.width, grid, order.size, exact = false)?.let { selection = selection.dragTo(order, it) }
+                }
+                withFrameNanos { }
+            }
         }
         LazyColumn(drag, state = listState) {
             fun price(g: Group) = if (sold) Money.parts(Costs.cents(g.cards.sumOf { it.soldEur ?: 0.0 }), false, state.rates)
@@ -258,6 +280,9 @@ private fun SortMenu(sort: Sort, onSelect: (Sort) -> Unit) {
         }
     }
 }
+
+private val EDGE_BAND = 72.dp
+private val EDGE_MAX_STEP = 18.dp
 
 /**
  * The row (or, in [grid], the tile in list order) under [at]. [exact]: only a row really under the finger, else the
