@@ -1,0 +1,94 @@
+package io.lldab.ossuary.domain
+
+/** One wanted name of a Deck being built (spec "Building a Deck (v0.7)"); [side]: a sideboard line. */
+data class BuildLine(
+    val name: String, val side: Boolean, val wanted: Int, val built: Int,
+    /** Owned copies in Locations that are no Deck's box, fullest first. */
+    val elsewhere: List<Place>,
+    /** Owned copies in other Decks' boxes: [Place.location] the box, [Place.name] the Deck's name. */
+    val inDecks: List<Place>,
+    val priceEur: Double?, val image: String?, val finish: Finish?,
+) {
+    val toMove: Int get() = wanted - built
+    val missing: Int get() = maxOf(0, toMove - elsewhere.sumOf { it.count } - inDecks.sumOf { it.count })
+}
+
+data class Build(val box: String, val lines: List<BuildLine>, val out: List<Card>) {
+    val mainWanted: Int get() = lines.filter { !it.side }.sumOf { it.wanted }
+    val mainBuilt: Int get() = lines.filter { !it.side }.sumOf { it.built }
+    val sideWanted: Int get() = lines.filter { it.side }.sumOf { it.wanted }
+    val sideBuilt: Int get() = lines.filter { it.side }.sumOf { it.built }
+    private val main: List<BuildLine> get() = lines.filter { !it.side }
+    /** Main Cards owned but not in the box (other Locations and other Decks' boxes): header `N elsewhere`. */
+    val elsewhere: Int get() = main.sumOf { it.toMove - it.missing }
+    /** Main Cards not owned: header `N missing`. built + elsewhere + missing = mainWanted. */
+    val missing: Int get() = main.sumOf { it.missing }
+    /** Cards `build all ›` would move (every line, sideboard too): what each still needs, from Locations that are no box. */
+    val movable: Int get() = lines.sumOf { minOf(it.toMove, it.elsewhere.sumOf { p -> p.count }) }
+}
+
+fun boxes(decks: List<Deck>): Set<String> = decks.mapNotNull { it.location }.toSet()
+
+private fun live(cards: List<Card>) = cards.filter { it.goneAt == null && it.name != null }
+
+private val cheapestFirst = compareBy<Card> { it.priceEur == null }.thenBy { it.priceEur ?: 0.0 }.thenBy { it.uuid }
+
+fun build(deck: Deck, decks: List<Deck>, cards: List<Card>, locationName: (String) -> String?): Build? {
+    val box = deck.location ?: return null
+    val boxOwners = decks.filter { it.uuid != deck.uuid && it.location != null }.associate { it.location!! to it.name }
+    val allBoxes = boxes(decks) + box
+    val byKey = live(cards).groupBy { nameKey(it.name!!) }
+    val counted = { key: String -> deck.basicLands || key !in BASIC_LANDS }
+    // wanted per (key, side), first-seen order, main lines before sideboard lines
+    data class W(val name: String, val side: Boolean, var qty: Int, var price: Double?, var image: String?)
+    val wants = LinkedHashMap<Pair<String, Boolean>, W>()
+    for (side in listOf(false, true)) for (l in deck.cards) {
+        if (!l.known || (l.board == Board.SIDEBOARD) != side) continue
+        val key = nameKey(l.name)
+        if (!counted(key)) continue
+        val w = wants.getOrPut(key to side) { W(l.name, side, 0, null, null) }
+        w.qty += l.quantity
+        if (w.price == null) w.price = l.priceEur
+        if (w.image == null) w.image = l.imageId
+    }
+    val usedInBox = HashMap<String, Int>()
+    val lines = wants.map { (k, w) ->
+        val mine = byKey[k.first].orEmpty()
+        val inBox = mine.count { it.location == box }
+        val built = minOf(w.qty, inBox - (usedInBox[k.first] ?: 0)).coerceAtLeast(0)
+        usedInBox[k.first] = (usedInBox[k.first] ?: 0) + built
+        val elsewhere = mine.filter { it.location !in allBoxes }.groupBy { it.location }
+            .map { (loc, cs) -> Place(loc, locationName(loc) ?: "another Location", cs.size) }
+            .sortedWith(compareByDescending<Place> { it.count }.thenBy { it.name })
+        val inDecks = mine.filter { it.location in boxOwners }.groupBy { it.location }
+            .map { (loc, cs) -> Place(loc, boxOwners.getValue(loc), cs.size) }.sortedBy { it.name }
+        BuildLine(w.name, w.side, w.qty, built, elsewhere, inDecks, w.price,
+            mine.firstNotNullOfOrNull { it.scryfallId } ?: w.image, lineFinish(mine.map { it.finish }))
+    }
+    val wantedPerKey = wants.entries.groupBy({ it.key.first }, { it.value.qty }).mapValues { it.value.sum() }
+    val out = live(cards).filter { it.location == box && counted(nameKey(it.name!!)) }.groupBy { nameKey(it.name!!) }
+        .flatMap { (key, cs) -> cs.sortedWith(cheapestFirst).drop(wantedPerKey[key] ?: 0) }
+        .sortedWith(compareByDescending<Card> { it.priceEur ?: -1.0 }.thenBy { it.name })
+    return Build(box, lines, out)
+}
+
+/** The cheapest copy of [name] outside every Deck's box. */
+fun pickIn(name: String, cards: List<Card>, boxes: Set<String>): Card? =
+    live(cards).filter { nameKey(it.name!!) == nameKey(name) && it.location !in boxes }.minWithOrNull(cheapestFirst)
+
+/** Every Card `build all ›` moves: per line what it still needs, cheapest first, never from a box. */
+fun pickAll(build: Build, cards: List<Card>, boxes: Set<String>): List<Card> {
+    val taken = HashSet<String>()
+    return build.lines.flatMap { line ->
+        live(cards).filter { nameKey(it.name!!) == nameKey(line.name) && it.location !in boxes && it.uuid !in taken }
+            .sortedWith(cheapestFirst).take(line.toMove).onEach { taken += it.uuid }
+    }
+}
+
+/** The cheapest copy of [name] in another Deck's [box], for `take from …?`. */
+fun pickFrom(name: String, cards: List<Card>, box: String): Card? =
+    live(cards).filter { nameKey(it.name!!) == nameKey(name) && it.location == box }.minWithOrNull(cheapestFirst)
+
+/** Where `take out ›` sends [card]: where it came from while that Location exists and is no box, else the Scan Location. */
+fun returnTo(card: Card, locations: Set<String>, boxes: Set<String>, scanLocation: String): String =
+    card.cameFrom?.takeIf { it in locations && it !in boxes } ?: scanLocation

@@ -1,0 +1,80 @@
+package io.lldab.ossuary.domain
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class BuildingTest {
+    private fun card(u: String, n: String, loc: String, price: Double? = null, finish: Finish = Finish.NONFOIL, gone: String? = null) =
+        Card(uuid = u, status = Status.CONFIRMED, name = n, location = loc, priceEur = price, finish = finish, scannedAt = "2026-12-06T10:00:00", goneAt = gone)
+    private fun deck(u: String, n: String, box: String?, vararg lines: DeckLine, basics: Boolean = false) =
+        Deck(uuid = u, name = n, source = "pasted", location = box, basicLands = basics, cards = lines.toList())
+    private val names = mapOf("binder" to "Binder", "box" to "Deck: Mohiam", "zbox" to "Deck: Zevlor")::get
+
+    @Test fun noBoxNoBuild() = assertNull(build(deck("d", "Mohiam", null, DeckLine("Opt")), emptyList(), emptyList(), names))
+
+    @Test fun statesAndHeader() {
+        val d = deck("d", "Mohiam", "box", DeckLine("Sol Ring", 1), DeckLine("Opt", 3), DeckLine("Island", 5), DeckLine("Duress", 1, Board.SIDEBOARD))
+        val z = deck("z", "Zevlor", "zbox", DeckLine("Sol Ring", 1))
+        val cards = listOf(
+            card("o1", "Opt", "box"), card("o2", "Opt", "binder", 0.10), card("s1", "Sol Ring", "zbox"),
+            card("i1", "Island", "binder"),
+        )
+        val b = build(d, listOf(d, z), cards, names)!!
+        val opt = b.lines.single { it.name == "Opt" }
+        assertEquals(Triple(3, 1, 1), Triple(opt.wanted, opt.built, opt.missing))
+        assertEquals(listOf(Place("binder", "Binder", 1)), opt.elsewhere)
+        assertEquals(listOf(Place("zbox", "Zevlor", 1)), b.lines.single { it.name == "Sol Ring" }.inDecks)
+        assertTrue(b.lines.none { it.name == "Island" })            // basics not counted
+        assertEquals(1 to 4, b.mainBuilt to b.mainWanted)
+        assertEquals(0 to 1, b.sideBuilt to b.sideWanted)
+        assertEquals(2, b.elsewhere)                                 // o2 in the binder + the Sol Ring in Zevlor's box
+        assertEquals(1, b.movable)                                   // build all takes only o2
+        assertEquals(1, b.missing)                                   // one Opt; the sideboard Duress counts only in side 0/1
+        assertEquals(b.mainWanted, b.mainBuilt + b.elsewhere + b.missing)
+    }
+
+    @Test fun mainLinesTakeBoxCopiesBeforeSideboard() {
+        val d = deck("d", "Mohiam", "box", DeckLine("Opt", 1), DeckLine("Opt", 1, Board.SIDEBOARD))
+        val b = build(d, listOf(d), listOf(card("o1", "Opt", "box")), names)!!
+        assertEquals(listOf(false to 1, true to 0), b.lines.map { it.side to it.built })
+    }
+
+    @Test fun outListsUnwantedAndExtraCopiesMostValuableFirst() {
+        val d = deck("d", "Mohiam", "box", DeckLine("Opt", 1))
+        val cards = listOf(card("o1", "Opt", "box", 0.10), card("o2", "Opt", "box", 2.0), card("x", "Duress", "box", 0.5), card("i", "Island", "box"))
+        assertEquals(listOf("o2", "x"), build(d, listOf(d), cards, names)!!.out.map { it.uuid })   // Island stays: basics not counted
+    }
+
+    @Test fun goneCardsCountNowhere() {
+        val d = deck("d", "Mohiam", "box", DeckLine("Opt", 1))
+        val b = build(d, listOf(d), listOf(card("o1", "Opt", "box", gone = "2026-12-01")), names)!!
+        assertEquals(0, b.lines.single().built); assertTrue(b.out.isEmpty())
+    }
+
+    @Test fun pickInTakesTheCheapestOutsideEveryBox() {
+        val cards = listOf(card("a", "Opt", "binder", 1.0), card("b", "Opt", "binder", 0.2), card("c", "Opt", "binder"), card("d", "Opt", "zbox", 0.01))
+        assertEquals("b", pickIn("Opt", cards, setOf("box", "zbox"))?.uuid)
+        assertNull(pickIn("Opt", cards.filter { it.location == "zbox" }, setOf("box", "zbox")))
+    }
+
+    @Test fun pickAllMovesWhatEachLineStillNeedsNeverFromAnotherDeck() {
+        val d = deck("d", "Mohiam", "box", DeckLine("Opt", 2), DeckLine("Sol Ring", 1))
+        val z = deck("z", "Zevlor", "zbox")
+        val cards = listOf(card("o1", "Opt", "binder", 0.3), card("o2", "Opt", "binder", 0.1), card("o3", "Opt", "binder", 0.2), card("s", "Sol Ring", "zbox"))
+        val b = build(d, listOf(d, z), cards, names)!!
+        assertEquals(listOf("o2", "o3"), pickAll(b, cards, boxes(listOf(d, z))).map { it.uuid })
+    }
+
+    @Test fun pickFromTakesTheCheapestInThatBox() =
+        assertEquals("s2", pickFrom("Sol Ring", listOf(card("s1", "Sol Ring", "zbox", 2.0), card("s2", "Sol Ring", "zbox", 1.0)), "zbox")?.uuid)
+
+    @Test fun returnToPrefersWhereItCameFrom() {
+        val c = card("o", "Opt", "box").copy(cameFrom = "binder")
+        assertEquals("binder", returnTo(c, setOf("binder", "scan"), setOf("box"), "scan"))
+        assertEquals("scan", returnTo(c.copy(cameFrom = "gone-loc"), setOf("binder", "scan"), setOf("box"), "scan"))
+        assertEquals("scan", returnTo(c.copy(cameFrom = "zbox"), setOf("zbox", "scan"), setOf("box", "zbox"), "scan"))
+        assertEquals("scan", returnTo(c.copy(cameFrom = null), setOf("scan"), setOf("box"), "scan"))
+    }
+}
