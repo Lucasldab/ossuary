@@ -59,7 +59,9 @@ fun CameraPreview(analyzer: ImageAnalysis.Analyzer, modifier: Modifier = Modifie
         }
     }
     AndroidView(modifier = modifier, factory = { ctx ->
-        val view = PreviewView(ctx)
+        // TextureView, not the default SurfaceView: a SurfaceView sits behind the window and
+        // ignores Compose alpha, so the camera showed through the next tab during the cross-fade
+        val view = PreviewView(ctx).apply { implementationMode = PreviewView.ImplementationMode.COMPATIBLE }
         providerFuture.addListener({
             // the screen may be gone before the camera provider is ready
             if (disposed.get()) return@addListener
