@@ -478,8 +478,10 @@ class CardCollection(
     suspend fun lookup(name: String, set: String?, number: String?, lang: String?): Lookup = try {
         val read = if (set != null && number != null) hearth.printing(set, number)?.takeIf { it.hasFace(name) } else null
         val all = if (read == null) hearth.printings(name, lang ?: "en") else emptyList()
-        // set unread or misread: the number counts when exactly one Printing of the name has it
+        // set unread or misread: the number counts when exactly one Printing of the name has it;
+        // a name with one Printing needs no choosing (a wrong Card is cancelled and scanned again)
         val suggested = read ?: number?.let { n -> all.filter { it.number.equals(n, ignoreCase = true) }.singleOrNull() }
+            ?: all.singleOrNull()
         Lookup(suggested, suggested ?: all.firstOrNull())
     } catch (e: IOException) {
         Lookup(null, null)

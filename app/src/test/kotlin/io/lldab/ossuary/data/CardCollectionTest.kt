@@ -182,6 +182,15 @@ class CardCollectionTest {
         assertEquals(Lookup(null, mh3), collection.lookup("Dross Harvester", null, "750", null))
     }
 
+    @Test fun aNameWithOnePrintingIsSuggestedWhateverWasRead() = runTest {
+        hearth.printings += clb
+        // nothing to choose between: a wrong Card is cancelled and scanned again, not reviewed
+        assertEquals(Lookup(clb, clb), collection.lookup("Dross Harvester", null, null, null))
+        assertEquals(Lookup(clb, clb), collection.lookup("Dross Harvester", "mh3", "1", "en"))
+        hearth.printings += mh3
+        assertEquals(Lookup(null, clb), collection.lookup("Dross Harvester", null, null, null))   // two: choose, first listed shown
+    }
+
     @Test fun confirmAndFinishCarryThePrintingForThePrice() = runTest {
         hearth.printings += listOf(mh3, clb)
         val (uuid) = collection.add(draft(), 1)
