@@ -116,6 +116,8 @@ fun CollectionScreen(container: AppContainer, initialQuery: String? = null, onOp
     // leave Sold when its last sale price is gone (a discard), not when a search matches nothing
     val anySold = state.cards.any { it.goneAt != null && it.soldEur != null }
     LaunchedEffect(sold, anySold, state.loaded) { if (state.loaded && sold && !anySold) location = null }
+    // above the card detail's early return: closing the detail comes back to the same place in the list
+    val listState = rememberLazyListState()
     if (open != null) {
         BackHandler { openUuid = null }
         Column(Modifier.fillMaxSize()) {
@@ -196,7 +198,6 @@ fun CollectionScreen(container: AppContainer, initialQuery: String? = null, onOp
             }
         }
         if (rows.isEmpty()) Text(if (query.isBlank()) "No Cards here yet." else "No Cards match.", Modifier.padding(12.dp), color = OnSurfaceMuted)
-        val listState = rememberLazyListState()
         var finger by remember { mutableStateOf<Offset?>(null) }
         val haptics = LocalHapticFeedback.current
         val grid = view == ListView.GRID
