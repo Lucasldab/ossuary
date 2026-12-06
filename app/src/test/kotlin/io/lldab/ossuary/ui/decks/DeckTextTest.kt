@@ -1,6 +1,8 @@
 package io.lldab.ossuary.ui.decks
 
 import io.lldab.ossuary.domain.Board
+import io.lldab.ossuary.domain.Build
+import io.lldab.ossuary.domain.BuildLine
 import io.lldab.ossuary.domain.Coverage
 import io.lldab.ossuary.domain.Deck
 import io.lldab.ossuary.domain.DeckLine
@@ -84,5 +86,56 @@ class DeckTextTest {
         assertEquals("16 basic lands not counted", basicsText(cov(100, 100, basics = 16)))
         assertEquals("1 basic land not counted", basicsText(cov(1, 1, basics = 1)))
         assertNull(basicsText(cov(1, 1)))
+    }
+
+    private fun line(name: String, wanted: Int, built: Int, elsewhere: List<Place> = emptyList(), inDecks: List<Place> = emptyList(),
+        side: Boolean = false, price: Double? = null) = BuildLine(name, side, wanted, built, elsewhere, inDecks, price, null, null)
+    private val binder = Place("b", "Binder", 1)
+    private val zevlor = Place("z", "Zevlor", 1)
+
+    @Test fun buildHeaderCountsMainAndSideApart() {
+        val main = listOf(line("Sol Ring", 54, 54), line("Opt", 30, 0, listOf(Place("b", "Binder", 30))), line("Duress", 16, 0))
+        assertEquals("built 54/100 · 30 elsewhere · 16 missing", buildHeader(Build("box", main, emptyList())))
+        val side = main + line("Negate", 10, 3, side = true)
+        assertEquals("built 54/100 · 30 elsewhere · 16 missing · side 3/10", buildHeader(Build("box", side, emptyList())))
+    }
+
+    @Test fun buildHeaderLeavesZeroPartsOutButNeverBuilt() {
+        assertEquals("built 2/2", buildHeader(Build("box", listOf(line("Sol Ring", 2, 2)), emptyList())))
+        assertEquals("built 0/3 · 3 missing", buildHeader(Build("box", listOf(line("Opt", 3, 0)), emptyList())))
+        assertEquals("built 1/2 · 1 elsewhere", buildHeader(Build("box", listOf(line("Opt", 2, 1, listOf(binder))), emptyList())))
+        assertEquals("built 0/0 · side 0/1", buildHeader(Build("box", listOf(line("Negate", 1, 0, side = true)), emptyList())))
+    }
+
+    @Test fun lineStates() {
+        assertEquals("built", lineState(line("Sol Ring", 1, 1)))
+        assertEquals("built", lineState(line("Island", 4, 4)))
+        assertEquals("in Binder", lineState(line("Sol Ring", 1, 0, listOf(binder))))
+        assertEquals("in Binder", lineState(line("Opt", 3, 0, listOf(Place("b", "Binder", 3)))))
+        assertEquals("in Deck: Zevlor", lineState(line("Sol Ring", 1, 0, inDecks = listOf(zevlor))))
+        assertEquals("missing", lineState(line("Sol Ring", 1, 0)))
+        assertEquals("2 built · 1 in Binder", lineState(line("Opt", 3, 2, listOf(binder))))
+        assertEquals("1 built · 1 missing", lineState(line("Opt", 2, 1)))
+    }
+
+    @Test fun lineStatesListEveryPlaceFullestFirst() {
+        val l = line("Opt", 7, 1, listOf(Place("t", "Trade binder", 2), binder), listOf(Place("z", "Zevlor", 3)))
+        assertEquals("1 built · 3 in Deck: Zevlor · 2 in Trade binder · 1 in Binder", lineState(l))
+        assertEquals("1 in Binder · 1 in Deck: Zevlor · 1 missing", lineState(line("Opt", 3, 0, listOf(binder), listOf(zevlor))))
+    }
+
+    @Test fun movedAndTookTexts() {
+        assertEquals("Moved 1× Sol Ring from Binder", movedText(1, "Sol Ring", "Binder"))
+        assertEquals("Moved 1× Sol Ring", movedText(1, "Sol Ring", null))
+        assertEquals("Moved 30 Cards", movedText(30, null, null))
+        assertEquals("Took 1× Sol Ring out", tookText(1, "Sol Ring"))
+        assertEquals("Took 4 Cards out", tookText(4, null))
+    }
+
+    @Test fun missingLinesKeepTheirPrice() {
+        assertEquals(1.6, buildMissingEur(line("Lightning Bolt", 4, 1, listOf(binder), price = 0.8))!!, 1e-9)
+        assertNull(buildMissingEur(line("Opt", 1, 0)))
+        assertNull(buildMissingEur(line("Opt", 1, 1, price = 0.5)))
+        assertEquals(2.1, buildMissingTotal(Build("box", listOf(line("Lightning Bolt", 2, 0, price = 0.8), line("Negate", 1, 0, side = true, price = 0.5)), emptyList())), 1e-9)
     }
 }

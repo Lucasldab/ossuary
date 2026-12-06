@@ -1,6 +1,8 @@
 package io.lldab.ossuary.ui.decks
 
 import io.lldab.ossuary.domain.Board
+import io.lldab.ossuary.domain.Build
+import io.lldab.ossuary.domain.BuildLine
 import io.lldab.ossuary.domain.Coverage
 import io.lldab.ossuary.domain.Deck
 import io.lldab.ossuary.domain.DeckLine
@@ -80,3 +82,34 @@ fun listPreview(lines: List<DeckLine>): String {
 fun findQuery(d: Deck): String? = d.colorIdentity?.let { "id<=" + colourLetters(it.joinToString("")).lowercase() }
 
 fun basicsText(c: Coverage): String? = c.basicsNotCounted.takeIf { it > 0 }?.let { counted(it, "basic land") + " not counted" }
+
+/** A Deck with a box: `built 54/100 · 30 elsewhere · 16 missing`, then ` · side 3/10` when it has sideboard lines. */
+fun buildHeader(b: Build): String = listOfNotNull(
+    "built ${b.mainBuilt}/${b.mainWanted}",
+    b.elsewhere.takeIf { it > 0 }?.let { "$it elsewhere" },
+    b.missing.takeIf { it > 0 }?.let { "$it missing" },
+    b.lines.takeIf { ls -> ls.any { it.side } }?.let { "side ${b.sideBuilt}/${b.sideWanted}" },
+).joinToString(" · ")
+
+/** `built`, `in Binder`, `in Deck: Zevlor`, `missing`; a mixed line counts each part: `2 built · 1 in Binder`. */
+fun lineState(l: BuildLine): String {
+    val places = (l.elsewhere.map { it.count to "in ${it.name}" } + l.inDecks.map { it.count to "in Deck: ${it.name}" })
+        .sortedByDescending { it.first }
+    val parts = listOfNotNull(l.built.takeIf { it > 0 }?.let { it to "built" }) + places +
+        listOfNotNull(l.missing.takeIf { it > 0 }?.let { it to "missing" })
+    return if (parts.size == 1) parts.single().second else parts.joinToString(" · ") { (n, s) -> "$n $s" }
+}
+
+/** `Moved 1× Sol Ring from Binder`, `Moved 30 Cards`. */
+fun movedText(n: Int, name: String?, from: String?): String =
+    if (n == 1 && name != null) "Moved 1× $name" + (from?.let { " from $it" } ?: "") else "Moved " + counted(n, "Card")
+
+/** `Took 1× Sol Ring out`, `Took 4 Cards out`. */
+fun tookText(n: Int, name: String?): String = "Took " + (if (n == 1 && name != null) "1× $name" else counted(n, "Card")) + " out"
+
+/** What a line's missing copies cost at its cheapest Price, as in v0.4; null when none is missing or it has no Price. */
+fun buildMissingEur(l: BuildLine): Double? =
+    l.priceEur?.takeIf { l.missing > 0 }?.let { Math.round(it * l.missing * 100) / 100.0 }
+
+/** Every line's [buildMissingEur], for the header amount. */
+fun buildMissingTotal(b: Build): Double = b.lines.sumOf { buildMissingEur(it) ?: 0.0 }

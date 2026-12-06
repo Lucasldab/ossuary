@@ -35,6 +35,10 @@ Collection for the commander's colour identity. Decks travel with the Collection
 work offline; deleting one can be undone for a few seconds (an Archidekt Deck is then read
 again).
 
+`build ›` gives a Deck a box, and each line then reads `built`, `in Binder`, `in Deck: Zevlor`
+or `missing`. Tapping an `in …` line moves one Card into the box and `build all ›` moves them
+all, with Undo. Cards the list no longer wants show under `out`, each with `take out ›`.
+
 ## Cost
 
 A Card can carry what it cost. Scan has an optional `paid ›` line (a bare number is kr; `€6,50`
