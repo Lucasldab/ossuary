@@ -470,7 +470,7 @@ fun Stepper(value: Int, onMinus: () -> Unit, onPlus: () -> Unit, minusEnabled: B
     }
 }
 
-/** A Location picker; with allowAll, null means every Location. onNew adds "New Location…". */
+/** A Location picker; with allowAll, null means every Location. onNew adds "New Location…". [chip] replaces the `loc: X ▾` label. */
 @Composable
 fun LocationMenu(
     locations: List<Location>,
@@ -481,11 +481,12 @@ fun LocationMenu(
     prefix: String = "loc",
     noneLabel: String? = null,
     extras: List<Location> = emptyList(),
+    chip: String? = null,
 ) {
     var open by remember { mutableStateOf(false) }
     val label = (locations + extras).find { it.uuid == selected }?.name ?: noneLabel ?: if (allowAll) "All" else "No Location"
     Box {
-        MenuChip("$prefix: $label ▾") { open = true }
+        MenuChip(chip ?: "$prefix: $label ▾") { open = true }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             if (allowAll) DropdownMenuItem(text = { Text("All Locations") }, onClick = { open = false; onSelect(null) })
             if (noneLabel != null) DropdownMenuItem(text = { Text("No Location") }, onClick = { open = false; onSelect(null) })

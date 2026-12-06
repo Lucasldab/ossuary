@@ -453,6 +453,15 @@ class CardCollection(
         return Moved(moves.map { (c, _) -> c.uuid to c.location })
     }
 
+    /** The Collection's `move ›`: [cards] to [to] in one change. Unknown, Gone and already-there Cards are left; null when none moves. */
+    suspend fun moveCards(cards: List<String>, to: String): Moved? {
+        val s = current()
+        val picked = cards.distinct().mapNotNull { s.card(it) }.filter { it.goneAt == null && it.location != to }
+        val where = s.locationName(to) ?: "another Location"
+        val what = picked.singleOrNull()?.let { "1× ${it.name ?: "Unidentified Card"}" } ?: "${picked.size} Cards"
+        return moveAll(picked, to, "Move $what to $where")
+    }
+
     /** Move every Card in [m] back to the Location it was in. */
     suspend fun undoMoves(m: Moved) {
         if (m.moves.isEmpty()) return

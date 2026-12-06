@@ -63,6 +63,23 @@ import io.lldab.ossuary.ui.LocationMenu
 import io.lldab.ossuary.ui.counted
 import io.lldab.ossuary.ui.NewLocationDialog
 import io.lldab.ossuary.ui.theme.OnSurfaceMuted
+import io.lldab.ossuary.ui.theme.VioletContainer
+import io.lldab.ossuary.ui.LocalNotifier
+import io.lldab.ossuary.data.Moved
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import kotlinx.coroutines.launch
 
 @Composable
@@ -77,12 +94,19 @@ fun CollectionScreen(container: AppContainer, initialQuery: String? = null, onOp
     // A Card, not a group key: changing a Card's Finish or condition changes its group, and the detail stays on it.
     var openUuid by rememberSaveable { mutableStateOf<String?>(null) }
     var newLocation by remember { mutableStateOf(false) }
+    var selection by remember { mutableStateOf(Selection()) }
+    val notifier = LocalNotifier.current
 
     val search = parseSearch(query)
     val waiting = waitingForColours(state.cards, location).takeIf { search.usesTraits && it > 0 }
     val rows = groups(state.cards, query, location, sort)
     val sold = location == SOLD
     val open = openUuid?.let { groupContaining(state.cards, query, location, it) }
+    val keys = rows.map { it.key }
+    // never move Cards the user cannot see: a new search, Location, Sold view or sort starts over
+    LaunchedEffect(query, location, sort) { selection = selection.clear() }
+    LaunchedEffect(keys) { selection = selection.retain(keys) }
+    val selecting = selection.active && !sold
     // The Card is gone (Marked Gone, discarded, unknown): no stale uuid stays saved.
     LaunchedEffect(openUuid, open == null) { if (openUuid != null && open == null) openUuid = null }
     // A Sold view with nothing left (the last sale price removed by a discard) falls back to every Location.
@@ -103,10 +127,28 @@ fun CollectionScreen(container: AppContainer, initialQuery: String? = null, onOp
         return
     }
 
+    BackHandler(enabled = selecting) { selection = selection.clear() }
+    fun moveTo(to: String) {
+        val picked = rows.filter { it.key in selection.keys }.flatMap { it.cards }
+        selection = selection.clear()
+        val n = picked.count { it.location != to }
+        if (n == 0) return notifier.say("Already there", short = true)
+        var moved: Moved? = null
+        notifier.undoable("Moved ${counted(n, "Card")} to ${state.locationName(to) ?: "another Location"}",
+            act = { moved = container.collection.moveCards(picked.map { it.uuid }, to); moved != null },
+        ) { moved?.let { container.collection.undoMoves(it) } }
+    }
+
     Column(Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
         val shown = rows.flatMap { it.cards }
         val total = Money.total(shown)
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        if (selecting) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            val chosen = rows.filter { it.key in selection.keys }
+            OneLine("${counted(chosen.size, "row")} · ${counted(chosen.sumOf { it.cards.size }, "Card")}",
+                Modifier.weight(1f), MaterialTheme.typography.titleMedium)
+            LocationMenu(state.locations, null, onSelect = { it?.let(::moveTo) }, allowAll = false, onNew = null, chip = "move ›")
+            MenuChip("cancel") { selection = selection.clear() }
+        } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Amount(if (sold) Money.both(Costs.cents(shown.sumOf { it.soldEur ?: 0.0 }), state.rates) else Money.totalText(total, state.rates),
                 Modifier.alignByBaseline(), MaterialTheme.typography.titleMedium, softWrap = false, maxLines = 1)
             OneLine(
@@ -150,7 +192,23 @@ fun CollectionScreen(container: AppContainer, initialQuery: String? = null, onOp
             }
         }
         if (rows.isEmpty()) Text(if (query.isBlank()) "No Cards here yet." else "No Cards match.", Modifier.padding(12.dp), color = OnSurfaceMuted)
-        LazyColumn {
+        val listState = rememberLazyListState()
+        val haptics = LocalHapticFeedback.current
+        val grid = view == ListView.GRID
+        val order by rememberUpdatedState(keys)
+        val drag = if (sold) Modifier else Modifier.pointerInput(grid) {
+            longPressDrag(
+                onStart = { at ->
+                    rowAt(listState, at, size.width, grid, order.size, exact = true)?.let { i ->
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        selection = selection.dragStart(order, i)
+                    } != null
+                },
+                onDrag = { at -> rowAt(listState, at, size.width, grid, order.size, exact = false)?.let { selection = selection.dragTo(order, it) } },
+                onEnd = { selection = selection.dragEnd() },
+            )
+        }
+        LazyColumn(drag, state = listState) {
             fun price(g: Group) = if (sold) Money.parts(Costs.cents(g.cards.sumOf { it.soldEur ?: 0.0 }), false, state.rates)
                 else Money.totalParts(g.total, state.rates)
             fun meta(g: Group): String {
@@ -158,14 +216,23 @@ fun CollectionScreen(container: AppContainer, initialQuery: String? = null, onOp
                 val inTrade = g.cards.count { state.tradeGiving(it.uuid) != null }
                 return groupMeta(g) + if (inTrade > 0) " · $inTrade in trade" else ""
             }
-            fun click(g: Group): Modifier = if (sold) Modifier else Modifier.clickable { openUuid = g.first.uuid }
-            if (view == ListView.GRID) {
-                tileRows(rows, { it.key }) { g, m -> CardTile(groupTitle(g), price(g).eur, container.cardImage(g.first, small = false), m.then(click(g)), g.first.finish) }
+            fun click(g: Group): Modifier = when {
+                sold -> Modifier
+                selecting -> Modifier.clickable { selection = selection.toggle(g.key) }
+                else -> Modifier.clickable { openUuid = g.first.uuid }
+            }
+            fun picked(g: Group) = !sold && g.key in selection.keys
+            if (grid) {
+                tileRows(rows, { it.key }) { g, m ->
+                    val look = if (picked(g)) Modifier.border(2.dp, Violet).background(VioletContainer) else Modifier
+                    CardTile(groupTitle(g), price(g).eur, container.cardImage(g.first, small = false), m.then(look).then(click(g)), g.first.finish)
+                }
             } else {
                 items(rows, key = { it.key }) { g ->
                     val p = price(g)
                     val rowsView = view == ListView.ROWS
-                    CardRow(groupTitle(g), meta(g), p.eur, p.sek, click(g), thumb = rowsView,
+                    val look = if (picked(g)) Modifier.background(VioletContainer) else Modifier
+                    CardRow(groupTitle(g), meta(g), p.eur, p.sek, look.then(click(g)), thumb = rowsView,
                         imageUrl = if (rowsView) container.cardImage(g.first, small = true) else null, finish = g.first.finish)
                 }
             }
@@ -190,3 +257,39 @@ private fun SortMenu(sort: Sort, onSelect: (Sort) -> Unit) {
         }
     }
 }
+
+/**
+ * The row (or, in [grid], the tile in list order) under [at]. [exact]: only a row really under the finger, else the
+ * nearest shown one, so a drag past the last row still reaches it.
+ */
+private fun rowAt(list: LazyListState, at: Offset, width: Int, grid: Boolean, count: Int, exact: Boolean): Int? {
+    val items = list.layoutInfo.visibleItemsInfo
+    if (items.isEmpty() || count == 0) return null
+    val y = at.y.toInt()
+    val item = items.find { y >= it.offset && y < it.offset + it.size }
+        ?: if (exact) return null else if (y < items.first().offset) items.first() else items.last()
+    val i = if (grid) item.index * 3 + (at.x / (width / 3f)).toInt().coerceIn(0, 2) else item.index
+    return if (i < count) i else if (exact) null else count - 1
+}
+
+/**
+ * Long-press, then drag in the same touch. Once the press holds, every change is taken in the Initial pass:
+ * the list does not scroll and the row's own click does not fire on release. [onStart] false: not ours.
+ */
+private suspend fun PointerInputScope.longPressDrag(onStart: (Offset) -> Boolean, onDrag: (Offset) -> Unit, onEnd: () -> Unit) =
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        val long = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
+        if (!onStart(long.position)) return@awaitEachGesture
+        try {
+            while (true) {
+                val change = awaitPointerEvent(PointerEventPass.Initial).changes.find { it.id == long.id } ?: break
+                val up = !change.pressed
+                change.consume()
+                if (up) break
+                onDrag(change.position)
+            }
+        } finally {
+            onEnd()
+        }
+    }
