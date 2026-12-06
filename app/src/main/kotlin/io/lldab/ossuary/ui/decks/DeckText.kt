@@ -3,6 +3,7 @@ package io.lldab.ossuary.ui.decks
 import io.lldab.ossuary.domain.Board
 import io.lldab.ossuary.domain.Build
 import io.lldab.ossuary.domain.BuildLine
+import io.lldab.ossuary.domain.Card
 import io.lldab.ossuary.domain.Coverage
 import io.lldab.ossuary.domain.Deck
 import io.lldab.ossuary.domain.DeckLine
@@ -54,7 +55,10 @@ fun missingHeaderParts(c: Coverage, rates: Rates?): Pair<String, String> =
     "Missing · " + counted(c.missing.sumOf { it.short }, "Card") to "≈" + Money.both(c.missingEur, rates)
 
 /** The second line under [missingHeader], or null when every missing name has a Price. */
-fun missingUnpricedText(c: Coverage): String? = c.missingUnpriced.takeIf { it > 0 }?.let { "$it without a Price" }
+fun missingUnpricedText(c: Coverage): String? = unpricedText(c.missingUnpriced)
+
+/** `3 without a Price`: missing names with no Price; null for none. */
+fun unpricedText(n: Int): String? = n.takeIf { it > 0 }?.let { "$it without a Price" }
 
 fun missingText(r: MissingRow): String = times(r.short) + r.name + if (r.owned > 0) " (${r.owned} of ${r.wanted} owned)" else ""
 
@@ -111,5 +115,22 @@ fun tookText(n: Int, name: String?): String = "Took " + (if (n == 1 && name != n
 fun buildMissingEur(l: BuildLine): Double? =
     l.priceEur?.takeIf { l.missing > 0 }?.let { Math.round(it * l.missing * 100) / 100.0 }
 
-/** Every line's [buildMissingEur], for the header amount. */
-fun buildMissingTotal(b: Build): Double = b.lines.sumOf { buildMissingEur(it) ?: 0.0 }
+/** The main lines' [buildMissingEur]: the same lines as the header's `N missing`. */
+fun buildMissingTotal(b: Build): Double = b.lines.filter { !it.side }.sumOf { buildMissingEur(it) ?: 0.0 }
+
+/** The line under [buildHeader]: `≈€14.20 · 160 kr`; null when nothing priced is missing (never `≈€0.00`). */
+fun buildAmount(b: Build, rates: Rates?): String? = buildMissingTotal(b).takeIf { it > 0 }?.let { "≈" + Money.both(it, rates) }
+
+/** Main lines with missing copies and no Price, as v0.4's `N without a Price`. */
+fun buildUnpricedText(b: Build): String? = unpricedText(b.lines.count { !it.side && it.missing > 0 && it.priceEur == null })
+
+/** A grid tile's one text line: the Price of a fully missing line, else its [lineState]. */
+fun buildTileText(l: BuildLine): String =
+    if (l.missing > 0 && l.missing == l.toMove) buildMissingEur(l)?.let { "≈" + Money.eur(it) } ?: "no price" else lineState(l)
+
+/** `build all ›`: `Moved 1× Sol Ring from Binder` for one Card, else `Moved 30 Cards`. */
+fun movedAllText(picked: List<Card>, locationName: (String) -> String?): String =
+    picked.singleOrNull()?.let { movedText(1, it.name, locationName(it.location) ?: "another Location") } ?: movedText(picked.size, null, null)
+
+/** `take all out ›`: `Took 1× Sol Ring out` for one Card, else `Took 4 Cards out`. */
+fun tookAllText(out: List<Card>): String = tookText(out.size, out.singleOrNull()?.name)

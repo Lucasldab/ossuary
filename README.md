@@ -36,8 +36,8 @@ work offline; deleting one can be undone for a few seconds (an Archidekt Deck is
 again).
 
 `build ›` gives a Deck a box, and each line then reads `built`, `in Binder`, `in Deck: Zevlor`
-or `missing`. Tapping an `in …` line moves one Card into the box and `build all ›` moves them
-all, with Undo. Cards the list no longer wants show under `out`, each with `take out ›`.
+or `missing`. Tapping an `in …` line moves one Card into the box (from another Deck's box it
+asks first) and `build all ›` moves them all but never from another Deck, with Undo. Cards the list no longer wants show under `out`, each with `take out ›`.
 
 ## Cost
 

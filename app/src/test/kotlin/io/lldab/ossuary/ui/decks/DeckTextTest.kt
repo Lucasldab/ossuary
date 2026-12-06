@@ -1,6 +1,8 @@
 package io.lldab.ossuary.ui.decks
 
 import io.lldab.ossuary.domain.Board
+import io.lldab.ossuary.domain.Card
+import io.lldab.ossuary.domain.Status
 import io.lldab.ossuary.domain.Build
 import io.lldab.ossuary.domain.BuildLine
 import io.lldab.ossuary.domain.Coverage
@@ -136,6 +138,41 @@ class DeckTextTest {
         assertEquals(1.6, buildMissingEur(line("Lightning Bolt", 4, 1, listOf(binder), price = 0.8))!!, 1e-9)
         assertNull(buildMissingEur(line("Opt", 1, 0)))
         assertNull(buildMissingEur(line("Opt", 1, 1, price = 0.5)))
-        assertEquals(2.1, buildMissingTotal(Build("box", listOf(line("Lightning Bolt", 2, 0, price = 0.8), line("Negate", 1, 0, side = true, price = 0.5)), emptyList())), 1e-9)
+        // main lines only, like the header's `N missing`
+        assertEquals(1.6, buildMissingTotal(Build("box", listOf(line("Lightning Bolt", 2, 0, price = 0.8), line("Negate", 1, 0, side = true, price = 0.5)), emptyList())), 1e-9)
+    }
+
+    @Test fun buildAmountNeverReadsZero() {
+        val unpriced = Build("box", listOf(line("Opt", 2, 0), line("Negate", 1, 0, side = true)), emptyList())
+        assertNull(buildAmount(unpriced, rates))
+        assertEquals("1 without a Price", buildUnpricedText(unpriced))
+        val priced = Build("box", listOf(line("Lightning Bolt", 2, 0, price = 0.8), line("Opt", 1, 0)), emptyList())
+        assertEquals("≈€1.60 · 18 kr", buildAmount(priced, rates))
+        assertEquals("1 without a Price", buildUnpricedText(priced))
+        assertNull(buildAmount(Build("box", listOf(line("Sol Ring", 1, 1, price = 2.0)), emptyList()), rates))
+        assertNull(buildUnpricedText(Build("box", listOf(line("Sol Ring", 1, 1)), emptyList())))
+    }
+
+    @Test fun tileTextShowsTheStateUnlessFullyMissing() {
+        assertEquals("≈€1.60", buildTileText(line("Lightning Bolt", 2, 0, price = 0.8)))
+        assertEquals("no price", buildTileText(line("Opt", 1, 0)))
+        assertEquals("1 built · 1 in Deck: Zevlor · 1 missing", buildTileText(line("Opt", 3, 1, inDecks = listOf(zevlor), price = 0.4)))
+        assertEquals("built", buildTileText(line("Opt", 1, 1, price = 0.4)))
+    }
+
+    private fun card(uuid: String, name: String?, loc: String) = Card(uuid, Status.CONFIRMED, name, location = loc, scannedAt = "2026-12-06T10:00:00")
+
+    @Test fun manyCardTextsUseTheOneCardFormForOne() {
+        val names = mapOf("b" to "Binder")
+        assertEquals("Moved 1× Sol Ring from Binder", movedAllText(listOf(card("1", "Sol Ring", "b")), names::get))
+        assertEquals("Moved 1× Sol Ring from another Location", movedAllText(listOf(card("1", "Sol Ring", "x")), names::get))
+        assertEquals("Moved 2 Cards", movedAllText(listOf(card("1", "Sol Ring", "b"), card("2", "Opt", "b")), names::get))
+        assertEquals("Took 1× Sol Ring out", tookAllText(listOf(card("1", "Sol Ring", "box"))))
+        assertEquals("Took 2 Cards out", tookAllText(listOf(card("1", "Sol Ring", "box"), card("2", "Opt", "box"))))
+    }
+
+    @Test fun unpricedTextIsShared() {
+        assertEquals("3 without a Price", unpricedText(3))
+        assertNull(unpricedText(0))
     }
 }

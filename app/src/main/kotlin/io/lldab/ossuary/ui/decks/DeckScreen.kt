@@ -5,6 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -33,13 +35,17 @@ import io.lldab.ossuary.domain.ListView
 import io.lldab.ossuary.domain.Money
 import io.lldab.ossuary.domain.BuildLine
 import io.lldab.ossuary.domain.Place
+import io.lldab.ossuary.domain.Rates
+import io.lldab.ossuary.domain.Finish
 import io.lldab.ossuary.domain.boxes
 import io.lldab.ossuary.domain.build
 import io.lldab.ossuary.domain.pickAll
 import io.lldab.ossuary.domain.pickIn
 import io.lldab.ossuary.domain.coverage
 import io.lldab.ossuary.ui.Amount
+import io.lldab.ossuary.ui.CardImage
 import io.lldab.ossuary.ui.CardRow
+import io.lldab.ossuary.ui.MarkedLine
 import io.lldab.ossuary.ui.CardTile
 import io.lldab.ossuary.ui.ViewMenu
 import io.lldab.ossuary.ui.tileRows
@@ -49,6 +55,7 @@ import io.lldab.ossuary.ui.OneLine
 import io.lldab.ossuary.ui.SlimField
 import io.lldab.ossuary.ui.TermButton
 import io.lldab.ossuary.ui.TextToggle
+import io.lldab.ossuary.ui.theme.Bone
 import io.lldab.ossuary.ui.theme.OnSurfaceMuted
 import kotlinx.coroutines.launch
 
@@ -76,8 +83,8 @@ fun DeckScreen(container: AppContainer, uuid: String, onFind: (String) -> Unit, 
         }
         return
     }
-    val c = remember(deck, state.decks, state.cards) { coverage(deck, state.decks, state.cards) { state.locationName(it) } }
-    val b = remember(deck, state.decks, state.cards) { build(deck, state.decks, state.cards) { state.locationName(it) } }
+    val c = remember(deck, state.decks, state.cards, state.locations) { coverage(deck, state.decks, state.cards) { state.locationName(it) } }
+    val b = remember(deck, state.decks, state.cards, state.locations) { build(deck, state.decks, state.cards) { state.locationName(it) } }
     val cards = container.collection
     /** Runs a building move with one Undo for all it moved; nothing moved: no snackbar. */
     fun moving(message: String, act: suspend () -> Moved?) {
@@ -98,8 +105,12 @@ fun DeckScreen(container: AppContainer, uuid: String, onFind: (String) -> Unit, 
                 OneLine(sourceText(deck), style = small, color = OnSurfaceMuted)
                 errorText(deck)?.let { Text(it, style = small, color = MaterialTheme.colorScheme.error) }
                 if (b == null) coverageParts(c, rates).let { (label, amount) -> LabelAmount(label, amount, MaterialTheme.typography.titleMedium) }
-                else LabelAmount(buildHeader(b), buildMissingTotal(b).takeIf { b.lines.any { it.missing > 0 } }?.let { "≈" + Money.both(it, rates) }.orEmpty(),
-                    MaterialTheme.typography.titleMedium)
+                else {
+                    // the counts are the point: the header wraps, the amount gets its own line
+                    Text(buildHeader(b), style = MaterialTheme.typography.titleMedium)
+                    buildAmount(b, rates)?.let { Amount(it, style = MaterialTheme.typography.titleMedium) }
+                    if (b.missing > 0) MissingNotes(buildUnpricedText(b), rates)
+                }
                 deck.location?.let { OneLine("loc: ${state.locationName(it) ?: "another Location"}", style = small, color = OnSurfaceMuted) }
                 basicsText(c)?.let { OneLine(it, style = small, color = OnSurfaceMuted) }
             }
@@ -114,7 +125,7 @@ fun DeckScreen(container: AppContainer, uuid: String, onFind: (String) -> Unit, 
             }
             if (b == null) TermButton("build ›", { scope.launch { cards.startBuilding(uuid) } })
             else if (b.movable > 0) TermButton("build all ›", {
-                moving(movedText(pickAll(b, state.cards, boxes(state.decks)).size, null, null)) { cards.moveAllIn(uuid) }
+                moving(movedAllText(pickAll(b, state.cards, boxes(state.decks)), state::locationName)) { cards.moveAllIn(uuid) }
             })
         }
         if (b != null) {
@@ -130,29 +141,31 @@ fun DeckScreen(container: AppContainer, uuid: String, onFind: (String) -> Unit, 
                 }
             }
             fun eur(l: BuildLine) = if (l.missing == 0) "" else buildMissingEur(l)?.let { "≈" + Money.eur(it) } ?: "no price"
+            // built and missing lines have no action: no ripple
+            fun tappable(l: BuildLine) = if (l.elsewhere.isEmpty() && l.inDecks.isEmpty()) Modifier else Modifier.clickable { tap(l) }
             if (view == ListView.GRID) tileRows(b.lines, { "b:${it.side}:${it.name}" }) { l, m ->
-                CardTile(wantedTitle(l.name, l.wanted), if (l.missing > 0) eur(l) else lineState(l), image(l.image, false), m.clickable { tap(l) }, l.finish)
+                BuildTile(wantedTitle(l.name, l.wanted), buildTileText(l), image(l.image, false), m.then(tappable(l)), l.finish)
             }
             else items(b.lines, key = { "b:${it.side}:${it.name}" }) { l ->
                 CardRow(wantedTitle(l.name, l.wanted), lineState(l), eur(l), buildMissingEur(l)?.let { rates?.let { x -> Money.sek(it, x) } },
-                    Modifier.clickable { tap(l) }, thumb = rowsView, imageUrl = if (rowsView) image(l.image, true) else null, finish = l.finish)
+                    tappable(l), thumb = rowsView, imageUrl = if (rowsView) image(l.image, true) else null, finish = l.finish)
             }
             if (b.out.isNotEmpty()) {
                 item { OneLine("out", Modifier.padding(top = 12.dp, start = 6.dp), MaterialTheme.typography.titleSmall) }
                 items(b.out, key = { "x:" + it.uuid }) { card ->
                     CardRow(card.name ?: "Unidentified Card", "take out ›", card.priceEur?.let { Money.eur(it) }.orEmpty(),
                         card.priceEur?.let { rates?.let { x -> Money.sek(it, x) } },
-                        Modifier.clickable { moving(tookText(1, card.name)) { cards.takeOut(listOf(card.uuid)) } }, finish = card.finish)
+                        Modifier.clickable { moving(tookText(1, card.name)) { cards.takeOut(listOf(card.uuid)) } },
+                        thumb = rowsView, imageUrl = if (rowsView) container.cardImage(card, small = true) else null, finish = card.finish)
                 }
-                item { TermButton("take all out ›", { moving(tookText(b.out.size, null)) { cards.takeOut(b.out.map { it.uuid }) } }) }
+                item { TermButton("take all out ›", { moving(tookAllText(b.out)) { cards.takeOut(b.out.map { it.uuid }) } }) }
             }
         }
         if (b == null && c.missing.isNotEmpty()) {
             item {
                 Column(Modifier.padding(top = 12.dp, start = 6.dp)) {
                     missingHeaderParts(c, rates).let { (label, amount) -> LabelAmount(label, amount, MaterialTheme.typography.titleSmall) }
-                    missingUnpricedText(c)?.let { OneLine(it, style = small, color = OnSurfaceMuted) }
-                    rates?.let { OneLine(Money.rateNote(it), style = small, color = OnSurfaceMuted) }
+                    MissingNotes(missingUnpricedText(c), rates)
                 }
             }
             fun eur(r: io.lldab.ossuary.domain.MissingRow) = r.costEur?.let { "≈" + Money.eur(it) } ?: "no price"
@@ -237,5 +250,23 @@ private fun LabelAmount(label: String, amount: String, style: androidx.compose.u
     Row(verticalAlignment = Alignment.Bottom) {
         OneLine(label, Modifier.weight(1f, fill = false), style)
         if (amount.isNotEmpty()) Amount(amount, Modifier.padding(start = 6.dp), style, softWrap = false, maxLines = 1)
+    }
+}
+
+/** Under a missing amount: `N without a Price` and the exchange rate's date, as in v0.4. */
+@Composable
+private fun MissingNotes(unpriced: String?, rates: Rates?) {
+    val small = MaterialTheme.typography.labelSmall
+    unpriced?.let { OneLine(it, style = small, color = OnSurfaceMuted) }
+    rates?.let { OneLine(Money.rateNote(it), style = small, color = OnSurfaceMuted) }
+}
+
+/** A building line's grid tile: [CardTile]'s look, with a text line that ends in … when it is cut. */
+@Composable
+private fun BuildTile(title: String, text: String, imageUrl: String?, modifier: Modifier, finish: Finish?) {
+    Column(modifier) {
+        CardImage(imageUrl, Modifier.fillMaxWidth().aspectRatio(488f / 680f))
+        MarkedLine(title, finish, style = MaterialTheme.typography.labelSmall)
+        OneLine(text, style = MaterialTheme.typography.labelSmall, color = Bone)
     }
 }
