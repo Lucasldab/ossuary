@@ -25,9 +25,15 @@ import io.lldab.ossuary.domain.Snapshot
 import io.lldab.ossuary.domain.Status
 import io.lldab.ossuary.domain.TradeDraft
 import io.lldab.ossuary.domain.Typed
+import io.lldab.ossuary.domain.boxes
+import io.lldab.ossuary.domain.build
 import io.lldab.ossuary.domain.cardUuid
 import io.lldab.ossuary.domain.deckSourceName
 import io.lldab.ossuary.domain.label
+import io.lldab.ossuary.domain.pickAll
+import io.lldab.ossuary.domain.pickFrom
+import io.lldab.ossuary.domain.pickIn
+import io.lldab.ossuary.domain.returnTo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -89,6 +95,9 @@ data class CollectionState(
     /** The Trade on this phone whose Give side holds [card] ("in trade"), or null. */
     fun tradeGiving(card: String): TradeDraft? = drafts.find { card in it.give }
 }
+
+/** Cards a building action moved: (Card uuid, Location it was in), for Undo. */
+data class Moved(val moves: List<Pair<String, String>>)
 
 /** For a scanned Card name: the Suggested printing when hearth's agrees with the name, else the default Printing. Both null offline. */
 data class Lookup(val suggested: Printing?, val default: Printing?)
@@ -381,6 +390,79 @@ class CardCollection(
         if (clean.isEmpty()) return false
         enqueue(listOf(Command.SetDeck(newId(), deck, clean, location, basicLands)), null, "$clean: Deck settings")
         return true
+    }
+
+    /**
+     * The box [deck] is built in: its Location; else a Location named exactly `Deck: <name>`; else a new one. A Deck
+     * without a box gets it in one change. Null for an unknown Deck.
+     */
+    suspend fun startBuilding(deck: String): String? {
+        val s = current()
+        val d = s.deck(deck) ?: return null
+        d.location?.let { return it }
+        val name = "Deck: ${d.name}"
+        val existing = s.locations.find { it.name == name }
+        val box = existing?.uuid ?: newId()
+        val commands = listOfNotNull(
+            if (existing == null) Command.AddLocation(newId(), Location(box, name)) else null,
+            Command.SetDeck(newId(), d.uuid, d.name, box, d.basicLands),
+        )
+        enqueue(commands, null, "Build ${d.name}")
+        return box
+    }
+
+    /** The cheapest copy of [name] outside every box into [deck]'s box. Null when there is no box or no such Card. */
+    suspend fun moveIn(deck: String, name: String): Moved? {
+        val s = current()
+        val d = s.deck(deck) ?: return null
+        val box = d.location ?: return null
+        val card = pickIn(name, s.cards, boxes(s.decks)) ?: return null
+        return moveAll(listOf(card), box, "Move 1× ${card.name} to ${d.name}")
+    }
+
+    /** `build all ›`: every Card [deck]'s lines still need, never from another Deck's box. Null when there is none. */
+    suspend fun moveAllIn(deck: String): Moved? {
+        val s = current()
+        val d = s.deck(deck) ?: return null
+        val b = build(d, s.decks, s.cards, s::locationName) ?: return null
+        val picked = pickAll(b, s.cards, boxes(s.decks))
+        return moveAll(picked, b.box, "Move ${picked.size} Cards to ${d.name}")
+    }
+
+    /** The cheapest copy of [name] in [otherBox] (another Deck's) into [deck]'s box. */
+    suspend fun takeFrom(deck: String, name: String, otherBox: String): Moved? {
+        val s = current()
+        val d = s.deck(deck) ?: return null
+        val box = d.location ?: return null
+        val card = pickFrom(name, s.cards, otherBox) ?: return null
+        return moveAll(listOf(card), box, "Move 1× ${card.name} to ${d.name} from ${s.decks.find { it.location == otherBox }?.name ?: "another Deck"}")
+    }
+
+    /** Each of [cards] out of its box to where it came from (else the Scan Location). */
+    suspend fun takeOut(cards: List<String>): Moved? {
+        val s = current()
+        val scan = s.defaultLocation ?: return null
+        val locations = s.locations.map { it.uuid }.toSet()
+        val boxes = boxes(s.decks)
+        val picked = cards.mapNotNull { s.card(it) }.filter { it.goneAt == null }
+        if (picked.isEmpty()) return null
+        val moves = picked.map { it to returnTo(it, locations, boxes, scan) }
+        enqueue(moves.map { (c, to) -> Command.Move(newId(), c.uuid, to) }, null,
+            if (moves.size == 1) "Take out 1× ${picked.single().name ?: "Card"}" else "Take out ${moves.size} Cards")
+        return Moved(picked.map { it.uuid to it.location })
+    }
+
+    /** Move every Card in [m] back to the Location it was in. */
+    suspend fun undoMoves(m: Moved) {
+        if (m.moves.isEmpty()) return
+        enqueue(m.moves.map { (card, was) -> Command.Move(newId(), card, was) }, null,
+            if (m.moves.size == 1) "Undo move" else "Undo ${m.moves.size} moves")
+    }
+
+    private suspend fun moveAll(cards: List<Card>, to: String, summary: String): Moved? {
+        if (cards.isEmpty()) return null
+        enqueue(cards.map { Command.Move(newId(), it.uuid, to) }, null, summary)
+        return Moved(cards.map { it.uuid to it.location })
     }
 
     /** Delete a Deck; no Card changes. */
