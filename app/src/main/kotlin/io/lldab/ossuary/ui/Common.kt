@@ -67,6 +67,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.takeOrElse
@@ -156,12 +158,17 @@ fun MarkedTitle(name: String, finish: Finish?, modifier: Modifier = Modifier, st
 /** A card image from hearth (cached by Coil), or an empty card-shaped box. */
 @Composable
 fun CardImage(url: String?, modifier: Modifier = Modifier) {
+    // Scryfall's JPGs fill the area outside a card's rounded corners with white: round the picture
+    // a little more than the card (about 3.3% of the width) so none of it shows
+    val m = modifier.clip(CARD_CORNERS).background(SurfaceVariant)
     if (url == null) {
-        Box(modifier.background(SurfaceVariant))
+        Box(m)
     } else {
-        AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Fit, modifier = modifier.background(SurfaceVariant))
+        AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Fit, modifier = m)
     }
 }
+
+private val CARD_CORNERS = RoundedCornerShape(percent = 5)
 
 /** "1 Card", "3 Cards". */
 fun counted(n: Int, one: String, many: String = one + "s"): String = "$n ${if (n == 1) one else many}"
