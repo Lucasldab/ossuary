@@ -57,6 +57,8 @@ data class Card(
     val lot: String? = null,
     /** What it was sold for when it went Gone, in EUR (a Give side Card: its Trade value). */
     @SerialName("sold_eur") val soldEur: Double? = null,
+    /** Where it was before it went into a Deck's box; null when it is in no box. */
+    @SerialName("came_from") val cameFrom: String? = null,
     /** Shown from this phone's outbox, not yet in a snapshot from hearth. */
     @Transient val pending: Boolean = false,
 )

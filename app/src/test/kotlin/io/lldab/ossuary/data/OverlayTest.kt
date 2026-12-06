@@ -44,6 +44,15 @@ class OverlayTest {
         assertEquals(true, overlay(Snapshot(digital = true), emptyList()).digital)
     }
 
+    @Test fun pendingMoveRemembersWhereACardCameFrom() {
+        val box = Deck(uuid = "d1", name = "Mohiam", source = "pasted", location = "box")
+        val snap = Snapshot(cards = listOf(dross.copy(location = "binder")), decks = listOf(box))
+        val inBox = overlay(snap, listOf(p(Command.Move("m1", "c1", "box")))).cards.single()
+        assertEquals("box" to "binder", inBox.location to inBox.cameFrom)
+        val back = overlay(snap, listOf(p(Command.Move("m1", "c1", "box")), p(Command.Move("m2", "c1", "shelf")))).cards.single()
+        assertEquals("shelf" to null, back.location to back.cameFrom)
+    }
+
     @Test fun nothingPendingIsTheSnapshot() {
         val v = overlay(snapshot, emptyList())
         assertEquals(listOf(dross), v.cards)

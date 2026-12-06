@@ -57,7 +57,17 @@ fun overlay(snapshot: Snapshot, pending: List<Pending>): View {
                 card.copy(finish = c.finish, priceEur = price?.eur, priceApprox = price?.approx ?: false)
             }
             is Command.SetCondition -> cards.change(c.card) { it.copy(condition = c.condition) }
-            is Command.Move -> cards.change(c.card) { it.copy(location = c.location) }
+            is Command.Move -> {
+                val boxes = decks.values.mapNotNull { it.location }.toSet()
+                cards.change(c.card) {
+                    val came = when {
+                        c.location !in boxes -> null
+                        it.location in boxes -> it.cameFrom
+                        else -> it.location
+                    }
+                    it.copy(location = c.location, cameFrom = came)
+                }
+            }
             is Command.Gone -> cards.change(c.card) { it.copy(goneAt = p.at, soldEur = c.sold?.let { s -> Costs.toEur(s.amount, s.currency, rates) }) }
             is Command.Discard -> cards.remove(c.card)
             is Command.AddLocation -> if (locations.none { it.uuid == c.location.uuid }) locations += c.location
