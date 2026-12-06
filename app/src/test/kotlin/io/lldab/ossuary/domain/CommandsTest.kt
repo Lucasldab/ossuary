@@ -40,6 +40,22 @@ class CommandsTest {
             encoded(Command.AddLocation("k8", Location("loc-2", "Deck box"))))
     }
 
+    @Test fun setKeepOutWire() {
+        val c = Command.SetKeepOut("ko1", "c1", true)
+        assertEquals(json("""{"id":"ko1","type":"set_keep_out","card":"c1","keep_out":true}"""), encoded(c))
+        assertEquals(json("""{"id":"ko2","type":"set_keep_out","card":"c1","keep_out":false}"""), encoded(Command.SetKeepOut("ko2", "c1", false)))
+        assertEquals(c, OssuaryJson.decodeFromString(Command.serializer(), OssuaryJson.encodeToString(Command.serializer(), c)))
+        assertEquals("c1", c.cardUuid)
+    }
+
+    @Test fun cardKeepOutDefaultsFalse() {
+        fun card(extra: String) = OssuaryJson.decodeFromString(Card.serializer(),
+            """{"uuid":"c1","status":"confirmed","location":"loc-1","scanned_at":"2026-12-05T13:31:00"$extra}""")
+        assertFalse(card("").keepOut)
+        assertTrue(card(""","keep_out":true""").keepOut)
+        assertFalse(card(""","keep_out":false""").keepOut)
+    }
+
     @Test fun commandsRoundTrip() {
         val c = Command.Move("k5", "c1", "loc-2")
         assertEquals(c, OssuaryJson.decodeFromString(Command.serializer(), OssuaryJson.encodeToString(Command.serializer(), c)))

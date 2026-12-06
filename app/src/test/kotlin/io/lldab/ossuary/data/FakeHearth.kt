@@ -116,6 +116,7 @@ class FakeHearth : Hearth {
             }
             is Command.SetFinish -> cards.computeIfPresent(c.card) { _, card -> card.copy(finish = c.finish) }
             is Command.SetCondition -> cards.computeIfPresent(c.card) { _, card -> card.copy(condition = c.condition) }
+            is Command.SetKeepOut -> cards.computeIfPresent(c.card) { _, card -> card.copy(keepOut = c.keepOut) }
             is Command.Move -> cards.computeIfPresent(c.card) { _, card -> card.copy(location = c.location) }
             is Command.Gone -> cards.computeIfPresent(c.card) { _, card -> card.copy(goneAt = "2026-12-06T09:00:00", soldEur = c.sold?.let { eur(it) }) }
             is Command.Discard -> cards.remove(c.card)

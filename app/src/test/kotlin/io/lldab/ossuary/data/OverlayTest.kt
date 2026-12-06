@@ -124,6 +124,13 @@ class OverlayTest {
         assertTrue(overlay(snapshot, listOf(p(Command.Discard("k5", "c1")))).cards.isEmpty())
     }
 
+    @Test fun pendingKeepOutShowsAtOnceAndClears() {
+        val kept = overlay(snapshot, listOf(p(Command.SetKeepOut("k1", "c1", true)))).cards.single()
+        assertTrue(kept.keepOut); assertTrue(kept.pending)
+        val back = overlay(snapshot.copy(cards = listOf(dross.copy(keepOut = true))), listOf(p(Command.SetKeepOut("k2", "c1", false)))).cards.single()
+        assertFalse(back.keepOut)
+    }
+
     private val goneDross = dross.copy(goneAt = "2026-12-01T10:00:00")
     private val goneSnapshot = Snapshot(listOf(goneDross), listOf(binder), rates, "loc-1")
 

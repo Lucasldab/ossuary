@@ -74,6 +74,9 @@ sealed interface Command {
     @Serializable @SerialName("set_condition")
     data class SetCondition(override val id: String, val card: String, val condition: Condition) : Command
 
+    @Serializable @SerialName("set_keep_out")
+    data class SetKeepOut(override val id: String, val card: String, @SerialName("keep_out") val keepOut: Boolean) : Command
+
     @Serializable @SerialName("move")
     data class Move(override val id: String, val card: String, val location: String) : Command
 
@@ -132,6 +135,7 @@ val Command.cardUuid: String?
         is Command.Confirm -> card
         is Command.SetFinish -> card
         is Command.SetCondition -> card
+        is Command.SetKeepOut -> card
         is Command.Move -> card
         is Command.Gone -> card
         is Command.Discard -> card

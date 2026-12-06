@@ -59,6 +59,8 @@ data class Card(
     @SerialName("sold_eur") val soldEur: Double? = null,
     /** Where it was before it went into a Deck's box; null when it is in no box. */
     @SerialName("came_from") val cameFrom: String? = null,
+    /** Never used for a Deck: no Deck counts it as owned or moves it into its box (v0.9). */
+    @SerialName("keep_out") val keepOut: Boolean = false,
     /** Shown from this phone's outbox, not yet in a snapshot from hearth. */
     @Transient val pending: Boolean = false,
 )

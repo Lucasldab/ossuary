@@ -72,7 +72,8 @@ fun CardDetail(container: AppContainer, card: Card, onFits: ((String) -> Unit)? 
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 MarkedTitle(c.name ?: "Unidentified Card", c.finish, style = MaterialTheme.typography.titleMedium)
                 Text(listOfNotNull(c.set?.let { "${it.uppercase()} #${c.number}" }, statusText(c.status),
-                    "EN price".takeIf { c.lang != "en" }, "waiting for hearth".takeIf { c.pending }, "in trade".takeIf { giving != null }).joinToString(" · "),
+                    "EN price".takeIf { c.lang != "en" }, "waiting for hearth".takeIf { c.pending }, "in trade".takeIf { giving != null },
+                    "kept out".takeIf { c.keepOut }).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall, color = OnSurfaceMuted)
                 Amount(Money.cardPrice(c, state.rates))
                 val id = c.scryfallId
@@ -104,6 +105,10 @@ fun CardDetail(container: AppContainer, card: Card, onFits: ((String) -> Unit)? 
         if (fits != null && onFits != null) TermButton("Fits this commander", { onFits(fits) })
         ChoiceRow(Finish.entries.toList(), c.finish, { it.label }) { f -> scope.launch { container.collection.setFinish(c.uuid, f) } }
         ChoiceRow(Condition.entries.toList(), c.condition, { it.name }) { k -> scope.launch { container.collection.setCondition(c.uuid, k) } }
+        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text("decks: ", style = MaterialTheme.typography.labelSmall, color = OnSurfaceMuted)
+            ChoiceRow(listOf(false, true), c.keepOut, { if (it) "keep out" else "use" }) { k -> scope.launch { container.collection.setKeepOut(c.uuid, k) } }
+        }
         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             LocationMenu(state.locations, c.location, onSelect = { uuid ->
                 uuid?.let { scope.launch { container.collection.move(c.uuid, it) } }

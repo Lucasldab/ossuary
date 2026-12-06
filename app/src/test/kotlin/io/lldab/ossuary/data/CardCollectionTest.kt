@@ -59,6 +59,20 @@ class CardCollectionTest {
         assertEquals(1, s.waiting)
     }
 
+    @Test fun setKeepOutIsOneEnqueueAndShowsAtOnce() = runTest {
+        hearth.reachable = false
+        val (uuid) = collection.add(draft(printing = null), 1)
+        collection.setKeepOut(uuid, true)
+        val rows = db.dao().outbox().first()
+        assertEquals(io.lldab.ossuary.domain.Command.SetKeepOut("id-3", uuid, true), rows.last().command())
+        assertEquals("Dross Harvester: kept out of Decks", rows.last().summary)
+        assertTrue(state().cards.single().keepOut)
+        hearth.reachable = true
+        collection.sync()
+        assertTrue(hearth.cards.getValue(uuid).keepOut)
+        assertTrue(state().cards.single().keepOut)
+    }
+
     @Test fun anOfflineAddShowsAndWaits() = runTest {
         hearth.reachable = false
         val added = collection.add(draft(printing = null), 2)

@@ -3,7 +3,7 @@ package io.lldab.ossuary.domain
 /** One wanted name of a Deck being built (spec "Building a Deck (v0.7)"); [side]: a sideboard line. */
 data class BuildLine(
     val name: String, val side: Boolean, val wanted: Int, val built: Int,
-    /** Owned copies in Locations that are no Deck's box, fullest first. */
+    /** Owned copies in Locations that are no Deck's box, fullest first; kept-out copies are not counted here or in [inDecks]. */
     val elsewhere: List<Place>,
     /** Owned copies in other Decks' boxes: [Place.location] the box, [Place.name] the Deck's name. */
     val inDecks: List<Place>,
@@ -31,6 +31,9 @@ fun boxes(decks: List<Deck>): Set<String> = decks.mapNotNull { it.location }.toS
 
 private fun live(cards: List<Card>) = cards.filter { it.goneAt == null && it.name != null }
 
+/** Live Cards a Deck may use: a kept-out copy is never counted outside a box nor moved into one. */
+private fun usable(cards: List<Card>) = live(cards).filter { !it.keepOut }
+
 private val cheapestFirst = compareBy<Card> { it.priceEur == null }.thenBy { it.priceEur ?: 0.0 }.thenBy { it.uuid }
 
 fun build(deck: Deck, decks: List<Deck>, cards: List<Card>, locationName: (String) -> String?): Build? {
@@ -55,6 +58,7 @@ fun build(deck: Deck, decks: List<Deck>, cards: List<Card>, locationName: (Strin
     val claimed = HashMap<Pair<String, String>, Int>()
     val lines = wants.map { (k, w) ->
         val mine = byKey[k.first].orEmpty()
+        // a kept-out copy already in the box is built all the same: it is physically there
         val inBox = mine.count { it.location == box }
         val built = minOf(w.qty, inBox - (usedInBox[k.first] ?: 0)).coerceAtLeast(0)
         usedInBox[k.first] = (usedInBox[k.first] ?: 0) + built
@@ -67,10 +71,11 @@ fun build(deck: Deck, decks: List<Deck>, cards: List<Card>, locationName: (Strin
             left -= n
             return Place(loc, label, n)
         }
-        val elsewhere = mine.filter { it.location !in allBoxes }.groupBy { it.location }.entries
+        val usable = mine.filter { !it.keepOut }
+        val elsewhere = usable.filter { it.location !in allBoxes }.groupBy { it.location }.entries
             .sortedWith(compareByDescending<Map.Entry<String, List<Card>>> { it.value.size }.thenBy { locationName(it.key) ?: "another Location" })
             .mapNotNull { (loc, cs) -> claim(loc, cs, locationName(loc) ?: "another Location") }
-        val inDecks = mine.filter { it.location in boxOwners }.groupBy { it.location }.entries
+        val inDecks = usable.filter { it.location in boxOwners }.groupBy { it.location }.entries
             .sortedBy { boxOwners.getValue(it.key) }
             .mapNotNull { (loc, cs) -> claim(loc, cs, boxOwners.getValue(loc)) }
         BuildLine(w.name, w.side, w.qty, built, elsewhere, inDecks, w.price,
@@ -90,22 +95,22 @@ fun build(deck: Deck, decks: List<Deck>, cards: List<Card>, locationName: (Strin
     return Build(box, lines, out)
 }
 
-/** The cheapest copy of [name] outside every Deck's box. */
+/** The cheapest copy of [name] outside every Deck's box, never a kept-out one. */
 fun pickIn(name: String, cards: List<Card>, boxes: Set<String>): Card? =
-    live(cards).filter { nameKey(it.name!!) == nameKey(name) && it.location !in boxes }.minWithOrNull(cheapestFirst)
+    usable(cards).filter { nameKey(it.name!!) == nameKey(name) && it.location !in boxes }.minWithOrNull(cheapestFirst)
 
-/** Every Card `build all ›` moves: per line what it still needs, cheapest first, never from a box. */
+/** Every Card `build all ›` moves: per line what it still needs, cheapest first, never from a box nor kept out. */
 fun pickAll(build: Build, cards: List<Card>, boxes: Set<String>): List<Card> {
     val taken = HashSet<String>()
     return build.lines.flatMap { line ->
-        live(cards).filter { nameKey(it.name!!) == nameKey(line.name) && it.location !in boxes && it.uuid !in taken }
+        usable(cards).filter { nameKey(it.name!!) == nameKey(line.name) && it.location !in boxes && it.uuid !in taken }
             .sortedWith(cheapestFirst).take(line.toMove).onEach { taken += it.uuid }
     }
 }
 
-/** The cheapest copy of [name] in another Deck's [box], for `take from …?`. */
+/** The cheapest copy of [name] in another Deck's [box], for `take from …?`; never a kept-out one. */
 fun pickFrom(name: String, cards: List<Card>, box: String): Card? =
-    live(cards).filter { nameKey(it.name!!) == nameKey(name) && it.location == box }.minWithOrNull(cheapestFirst)
+    usable(cards).filter { nameKey(it.name!!) == nameKey(name) && it.location == box }.minWithOrNull(cheapestFirst)
 
 /**
  * Where `take out ›` sends [card]: where it came from while that Location exists and is no box; else the Scan

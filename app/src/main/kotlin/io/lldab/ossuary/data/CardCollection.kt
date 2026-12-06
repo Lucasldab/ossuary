@@ -193,6 +193,9 @@ class CardCollection(
     suspend fun setCondition(card: String, condition: Condition) =
         enqueue(listOf(Command.SetCondition(newId(), card, condition)), null, "${nameOf(card)}: $condition")
 
+    suspend fun setKeepOut(card: String, keepOut: Boolean) =
+        enqueue(listOf(Command.SetKeepOut(newId(), card, keepOut)), null, "${nameOf(card)}: ${if (keepOut) "kept out of Decks" else "used in Decks"}")
+
     suspend fun move(card: String, location: String) =
         enqueue(listOf(Command.Move(newId(), card, location)), null,
             "Move ${nameOf(card)} to ${current().locationName(location) ?: "another Location"}")

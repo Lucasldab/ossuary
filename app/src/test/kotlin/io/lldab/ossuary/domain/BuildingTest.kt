@@ -1,13 +1,14 @@
 package io.lldab.ossuary.domain
 
+import io.lldab.ossuary.ui.decks.buildMissingTotal
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BuildingTest {
-    private fun card(u: String, n: String, loc: String, price: Double? = null, finish: Finish = Finish.NONFOIL, gone: String? = null) =
-        Card(uuid = u, status = Status.CONFIRMED, name = n, location = loc, priceEur = price, finish = finish, scannedAt = "2026-12-06T10:00:00", goneAt = gone)
+    private fun card(u: String, n: String, loc: String, price: Double? = null, finish: Finish = Finish.NONFOIL, gone: String? = null, keepOut: Boolean = false) =
+        Card(uuid = u, status = Status.CONFIRMED, name = n, location = loc, priceEur = price, finish = finish, scannedAt = "2026-12-06T10:00:00", goneAt = gone, keepOut = keepOut)
     private fun deck(u: String, n: String, box: String?, vararg lines: DeckLine, basics: Boolean = false) =
         Deck(uuid = u, name = n, source = "pasted", location = box, basicLands = basics, cards = lines.toList())
     private val names = mapOf("binder" to "Binder", "box" to "Deck: Mohiam", "zbox" to "Deck: Zevlor")::get
@@ -143,5 +144,41 @@ class BuildingTest {
         val nameless = Card(uuid = "n", status = Status.UNIDENTIFIED, location = "box", scannedAt = "2026-12-06T10:00:00")
         val b = build(d, listOf(d), listOf(nameless), names)!!
         assertEquals(0, b.mainBuilt); assertTrue(b.out.isEmpty())
+    }
+
+    @Test fun aKeptOutCopyElsewhereIsNotOwned() {
+        val d = deck("d", "Mohiam", "box", DeckLine("Opt", 1, priceEur = 0.25), DeckLine("Sol Ring", 1, priceEur = 1.5))
+        val cards = listOf(card("o", "Opt", "binder", keepOut = true), card("s", "Sol Ring", "binder"))
+        val b = build(d, listOf(d), cards, names)!!
+        val opt = b.lines.single { it.name == "Opt" }
+        assertEquals(emptyList<Place>(), opt.elsewhere); assertEquals(1, opt.missing)
+        assertEquals(1, b.missing); assertEquals(1, b.elsewhere); assertEquals(1, b.movable)
+        assertEquals(0.25, buildMissingTotal(b), 1e-9)   // the missing total counts its price
+    }
+
+    @Test fun aKeptOutCopyInAnotherDecksBoxIsNotInDecks() {
+        val d = deck("d", "Mohiam", "box", DeckLine("Sol Ring"))
+        val z = deck("z", "Zevlor", "zbox")
+        val l = build(d, listOf(d, z), listOf(card("s", "Sol Ring", "zbox", keepOut = true)), names)!!.lines.single()
+        assertEquals(emptyList<Place>(), l.inDecks); assertEquals(1, l.missing)
+    }
+
+    @Test fun picksSkipKeptOutCopies() {
+        val kept = card("k", "Opt", "binder", 0.01, keepOut = true)
+        val other = card("o", "Opt", "binder", 0.5)
+        assertEquals("o", pickIn("Opt", listOf(kept, other), setOf("box"))?.uuid)
+        assertNull(pickIn("Opt", listOf(kept), setOf("box")))
+        val d = deck("d", "Mohiam", "box", DeckLine("Opt", 2))
+        val b = build(d, listOf(d), listOf(kept, other), names)!!
+        assertEquals(listOf("o"), pickAll(b, listOf(kept, other), setOf("box")).map { it.uuid })
+        val zk = card("zk", "Opt", "zbox", 0.01, keepOut = true); val zo = card("zo", "Opt", "zbox", 0.5)
+        assertEquals("zo", pickFrom("Opt", listOf(zk, zo), "zbox")?.uuid)
+        assertNull(pickFrom("Opt", listOf(zk), "zbox"))
+    }
+
+    @Test fun aKeptOutCopyInThisBoxIsStillBuilt() {
+        val d = deck("d", "Mohiam", "box", DeckLine("Opt"))
+        val b = build(d, listOf(d), listOf(card("o", "Opt", "box", keepOut = true)), names)!!
+        assertEquals(1 to 0, b.mainBuilt to b.missing); assertTrue(b.out.isEmpty())
     }
 }
