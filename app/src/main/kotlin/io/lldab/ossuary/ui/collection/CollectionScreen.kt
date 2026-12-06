@@ -116,8 +116,11 @@ fun CollectionScreen(container: AppContainer, initialQuery: String? = null, onOp
     // leave Sold when its last sale price is gone (a discard), not when a search matches nothing
     val anySold = state.cards.any { it.goneAt != null && it.soldEur != null }
     LaunchedEffect(sold, anySold, state.loaded) { if (state.loaded && sold && !anySold) location = null }
-    // above the card detail's early return: closing the detail comes back to the same place in the list
-    val listState = rememberLazyListState()
+    // above the card detail's early return: closing the detail comes back to the same place in the list.
+    // The grid keeps its own: a list row's index is no grid line's (3 tiles a line).
+    val rowsState = rememberLazyListState()
+    val gridState = rememberLazyListState()
+    val listState = if (view == ListView.GRID) gridState else rowsState
     if (open != null) {
         BackHandler { openUuid = null }
         Column(Modifier.fillMaxSize()) {
