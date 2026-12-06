@@ -109,6 +109,11 @@ class DeckTextTest {
         assertEquals("built 0/0 · side 0/1", buildHeader(Build("box", listOf(line("Negate", 1, 0, side = true)), emptyList())))
     }
 
+    @Test fun sideboardLinesSaySo() {
+        assertEquals("side · built", lineState(line("Opt", 1, 1, side = true)))
+        assertEquals("side · 1 built · 1 in Binder", lineState(line("Opt", 2, 1, listOf(binder), side = true)))
+    }
+
     @Test fun lineStates() {
         assertEquals("built", lineState(line("Sol Ring", 1, 1)))
         assertEquals("built", lineState(line("Island", 4, 4)))

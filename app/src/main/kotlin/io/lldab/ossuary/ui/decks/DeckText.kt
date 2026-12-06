@@ -95,13 +95,14 @@ fun buildHeader(b: Build): String = listOfNotNull(
     b.lines.takeIf { ls -> ls.any { it.side } }?.let { "side ${b.sideBuilt}/${b.sideWanted}" },
 ).joinToString(" · ")
 
-/** `built`, `in Binder`, `in Deck: Zevlor`, `missing`; a mixed line counts each part: `2 built · 1 in Binder`. */
+/** `built`, `in Binder`, `in Deck: Zevlor`, `missing`; a mixed line counts each part: `2 built · 1 in Binder`; a sideboard line starts `side · `. */
 fun lineState(l: BuildLine): String {
     val places = (l.elsewhere.map { it.count to "in ${it.name}" } + l.inDecks.map { it.count to "in Deck: ${it.name}" })
         .sortedByDescending { it.first }
     val parts = listOfNotNull(l.built.takeIf { it > 0 }?.let { it to "built" }) + places +
         listOfNotNull(l.missing.takeIf { it > 0 }?.let { it to "missing" })
-    return if (parts.size == 1) parts.single().second else parts.joinToString(" · ") { (n, s) -> "$n $s" }
+    val state = if (parts.size == 1) parts.single().second else parts.joinToString(" · ") { (n, s) -> "$n $s" }
+    return if (l.side) "side · $state" else state
 }
 
 /** `Moved 1× Sol Ring from Binder`, `Moved 30 Cards`. */
