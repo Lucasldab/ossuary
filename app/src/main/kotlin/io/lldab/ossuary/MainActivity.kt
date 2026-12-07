@@ -1,5 +1,6 @@
 package io.lldab.ossuary
 
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -14,6 +15,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -28,18 +30,39 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import io.lldab.ossuary.data.AppContainer
 import io.lldab.ossuary.data.CollectionState
+import io.lldab.ossuary.data.FromList
+import io.lldab.ossuary.data.awaitState
 import io.lldab.ossuary.ui.HearthBanner
 import io.lldab.ossuary.ui.LocalNotifier
 import io.lldab.ossuary.ui.Notifier
 import io.lldab.ossuary.ui.TermSnackbarHost
 import io.lldab.ossuary.ui.settings.SettingsScreen
 import io.lldab.ossuary.ui.theme.OssuaryTheme
+import io.lldab.ossuary.ui.trades.ScanListScreen
+import io.lldab.ossuary.ui.trades.nothingFreeText
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 @Composable
 fun rememberContainer(): AppContainer = (LocalContext.current.applicationContext as OssuaryApp).container
 
 class MainActivity : ComponentActivity() {
+    /** Text shared to the app, until it has been read as a Pick list. */
+    private val shared = MutableStateFlow<String?>(null)
+
+    private fun receive(intent: Intent?) {
+        // opened from Recents, Android hands over the old intent again
+        if (intent?.action != Intent.ACTION_SEND || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        shared.value = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        receive(intent)
+    }
+
     override fun onStart() {
         super.onStart()
         val container = (application as OssuaryApp).container
@@ -48,6 +71,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) receive(intent)
         setContent {
             OssuaryTheme {
                 val container = rememberContainer()
@@ -58,6 +82,21 @@ class MainActivity : ComponentActivity() {
                 val notifier = remember { Notifier(snackbar, lifecycleScope, (application as OssuaryApp).appScope) }
                 val current by nav.currentBackStackEntryAsState()
                 val route = current?.destination?.route
+                LaunchedEffect(Unit) {
+                    shared.filterNotNull().collect { text ->
+                        shared.value = null
+                        when (val r = container.collection.tradeFromList(text)) {
+                            is FromList.Made -> {
+                                container.state.awaitState { it.draft(r.trade) != null }
+                                nav.currentBackStackEntryFlow.first()   // the first screen is up
+                                nav.navigate("trades") { launchSingleTop = true; popUpTo("scan") { saveState = true } }
+                                nav.navigate("trade/${r.trade}")
+                            }
+                            FromList.NotAList -> notifier.say("No card list in the shared text")
+                            is FromList.NothingFree -> notifier.say(nothingFreeText(r.left))
+                        }
+                    }
+                }
                 CompositionLocalProvider(LocalNotifier provides notifier) {
                     Scaffold(
                         snackbarHost = { TermSnackbarHost(snackbar) },
@@ -72,7 +111,7 @@ class MainActivity : ComponentActivity() {
                                 for ((r, label) in TABS) {
                                     val shown = if (r == "review" && reviewCount(state) > 0) "$label ${reviewCount(state)}" else label
                                     NavigationBarItem(
-                                        selected = base == r || (r == "trades" && route?.startsWith("trade/") == true) ||
+                                        selected = base == r || (r == "trades" && (route == "scanlist" || route?.startsWith("trade/") == true)) ||
                                             (r == "collection" && (base == "decks" || route?.startsWith("deck/") == true)),
                                         onClick = {
                                             // Settings is no part of a tab: leave it first, so saveState never keeps it in a tab
@@ -111,7 +150,13 @@ class MainActivity : ComponentActivity() {
                                     onBack = { nav.popBackStack() },
                                 )
                             }
-                            composable("trades") { io.lldab.ossuary.ui.trades.TradesScreen(container, onOpen = { nav.navigate("trade/$it") }) }
+                            composable("trades") { io.lldab.ossuary.ui.trades.TradesScreen(container, onOpen = { nav.navigate("trade/$it") }, onScanList = { nav.navigate("scanlist") { launchSingleTop = true } }) }
+                            composable("scanlist") {
+                                ScanListScreen(container, onMade = { id ->
+                                    container.state.awaitState { it.draft(id) != null }
+                                    nav.navigate("trade/$id") { popUpTo("scanlist") { inclusive = true } }
+                                }, onBack = { nav.popBackStack() })
+                            }
                             composable("trade/{uuid}") { entry ->
                                 io.lldab.ossuary.ui.trades.TradeScreen(
                                     container, entry.arguments?.getString("uuid").orEmpty(),

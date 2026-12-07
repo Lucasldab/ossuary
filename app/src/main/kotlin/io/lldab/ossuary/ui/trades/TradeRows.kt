@@ -1,10 +1,13 @@
 package io.lldab.ossuary.ui.trades
 
 import io.lldab.ossuary.data.CollectionState
+import io.lldab.ossuary.data.localNow
 import io.lldab.ossuary.domain.Card
 import io.lldab.ossuary.domain.CompletedTrade
+import io.lldab.ossuary.domain.Condition
 import io.lldab.ossuary.domain.Finish
 import io.lldab.ossuary.domain.GetEntry
+import io.lldab.ossuary.domain.LeftOut
 import io.lldab.ossuary.domain.Money
 import io.lldab.ossuary.domain.Side
 import io.lldab.ossuary.domain.Status
@@ -13,16 +16,23 @@ import io.lldab.ossuary.domain.label
 import io.lldab.ossuary.domain.totals
 import io.lldab.ossuary.ui.collection.alikeKey
 import io.lldab.ossuary.ui.counted
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 
-data class TradeRow(val uuid: String, val label: String, val detail: String, val difference: String)
+/** [old]: open for [OLD_DAYS] or more, so its Cards have been reserved that long. */
+data class TradeRow(val uuid: String, val label: String, val detail: String, val difference: String, val old: Boolean = false)
+
+private const val OLD_DAYS = 14L
 
 /** The Trades list: Trades on this phone (newest first), then completed ones (newest first). A sent one appears once. */
-fun tradeRows(state: CollectionState): List<TradeRow> {
+fun tradeRows(state: CollectionState, now: String = localNow()): List<TradeRow> {
     val completed = state.trades.map { it.uuid }.toSet()
     val drafts = state.drafts.filter { it.uuid !in completed }.map { d ->
         val t = d.totals(state.cards, state.rates)
-        val detail = if (d.open) "open · Give side ${counted(t.give.count, "Card")} · Get side ${counted(t.get.count, "Card")}" else "waiting for hearth"
-        TradeRow(d.uuid, d.label, detail, t.listText(state.rates))
+        val days = ChronoUnit.DAYS.between(LocalDate.parse(d.createdAt.take(10)), LocalDate.parse(now.take(10)))
+        val age = if (days > 0) " " + counted(days.toInt(), "day") else ""
+        val detail = if (d.open) "open$age · Give side ${counted(t.give.count, "Card")} · Get side ${counted(t.get.count, "Card")}" else "waiting for hearth"
+        TradeRow(d.uuid, d.label, detail, t.listText(state.rates), old = d.open && days >= OLD_DAYS)
     }
     val done = state.trades.map { t ->
         TradeRow(t.uuid, t.label, "completed ${Money.day(t.completedAt)}" + if (t.pending) " · waiting for hearth" else "",
@@ -30,6 +40,22 @@ fun tradeRows(state: CollectionState): List<TradeRow> {
     }
     return drafts + done
 }
+
+/** What to know before agreeing on an open Trade: the total its Pick list showed, worn Cards, Cards without a Price. */
+fun tradeNotes(d: TradeDraft, state: CollectionState): List<String> {
+    val give = d.give.mapNotNull(state::card)
+    val worn = give.filter { it.condition != Condition.NM }
+    val unpriced = give.count { it.priceEur == null }
+    return listOfNotNull(
+        d.listed?.saidSek?.takeIf { it != d.getCashSek }?.let { "list said $it kr" },
+        if (worn.isEmpty()) null else "${counted(worn.size, "worn Card")} (${worn.map { it.condition }.distinct().sorted().joinToString(", ")}): Prices don't account for wear",
+        if (unpriced == 0) null else "${counted(unpriced, "Card")} without a Price: not in the total",
+    )
+}
+
+/** Why a Pick list made no Trade, for a message: the first two reasons. */
+fun nothingFreeText(left: List<LeftOut>): String =
+    "No Trade made: " + left.take(2).joinToString("; ") { "${it.text}: ${it.why}" } + if (left.size > 2) "; and ${left.size - 2} more" else ""
 
 /** Cards that can join a Trade's Give side, name containing [query]: owned, on no Trade's Give side; most valuable first. */
 fun givable(state: CollectionState, query: String): List<Card> {

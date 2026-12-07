@@ -16,8 +16,8 @@ android {
         applicationId = "io.lldab.ossuary"
         minSdk = 26
         targetSdk = 35
-        versionCode = 15
-        versionName = "0.9.0"
+        versionCode = 16
+        versionName = "0.10.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         resourceConfigurations += listOf("en")
         // No default address: each install enters its own hearth in Settings.
@@ -150,6 +150,7 @@ dependencies {
     implementation(libs.camera.lifecycle)
     implementation(libs.camera.view)
     implementation(libs.mlkit.text)
+    implementation(libs.zxing.core)   // QR codes, read on the phone
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

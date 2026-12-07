@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -140,6 +141,16 @@ private fun OpenView(container: AppContainer, state: CollectionState, d: TradeDr
                 }
             }
         }
+        items(tradeNotes(d, state)) { Text(it, style = MaterialTheme.typography.bodySmall, color = Bone) }
+        items(d.listed?.left.orEmpty()) { l ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("left out: ${l.text}: ${l.why}", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = OnSurfaceMuted)
+                val copies = l.offer.mapNotNull(state::card)
+                if (copies.isNotEmpty()) TermButton("add ${counted(copies.size, "copy", "copies")} ${copies.map { it.condition }.distinct().joinToString("/")}", enabled = d.open, onClick = {
+                    scope.launch { if (!container.collection.takeOffer(d.uuid, l)) notifier.say("That copy is no longer free", short = true) }
+                })
+            }
+        }
         item { SideHeader("Give side", totals.give, state.rates) }
         val give = giveRows(d, state)
         if (view == ListView.GRID) {
@@ -190,7 +201,8 @@ private fun OpenView(container: AppContainer, state: CollectionState, d: TradeDr
         item {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TermButton("Scan Get side", { scope.launch { container.collection.setScanTrade(d.uuid); onScan() } }, enabled = d.open, modifier = Modifier.weight(1f))
-                CashField(d.getCashSek, d.open) { v -> edit { it.withCash(Side.GET, v) } }
+                // taking an offered copy changes the cash too: the field starts again from the new amount
+                key(d.listed) { CashField(d.getCashSek, d.open) { v -> edit { it.withCash(Side.GET, v) } } }
             }
         }
         item {

@@ -123,6 +123,14 @@ _Avoid_: my side, outgoing
 The **Cards** you receive in a **Trade**; they join the **Collection** when it completes.
 _Avoid_: their side, incoming
 
+**Pick list**:
+The **Cards** a visitor chose on the public page, as a QR code or a link. Scanned or shared, it becomes an open **Trade**; on its own it reserves nothing.
+_Avoid_: order, cart, basket
+
+**Reserved**:
+On the **Give side** of an open **Trade**; the public page shows it as not available.
+_Avoid_: held (hearth's name for the same thing), booked
+
 **Trade value**:
 A side's total at the **Prices** of the day the **Trade** completed, kept unchanged afterwards.
 _Avoid_: trade total, balance

@@ -31,29 +31,32 @@ import kotlinx.coroutines.launch
 
 /** Open and completed Trades. */
 @Composable
-fun TradesScreen(container: AppContainer, onOpen: (String) -> Unit) {
+fun TradesScreen(container: AppContainer, onOpen: (String) -> Unit, onScanList: () -> Unit) {
     val state by container.state.collectAsState()
     val scope = rememberCoroutineScope()
     val rows = tradeRows(state)
     Column(Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
         var opening by remember { mutableStateOf(false) }
-        TermButton("New Trade", {
-            opening = true
-            scope.launch {
-                try {
-                    val id = container.collection.newTrade()
-                    container.state.awaitState { it.draft(id) != null }
-                    onOpen(id)
-                } finally { opening = false }
-            }
-        }, enabled = !opening)
+        Row {
+            TermButton("New Trade", {
+                opening = true
+                scope.launch {
+                    try {
+                        val id = container.collection.newTrade()
+                        container.state.awaitState { it.draft(id) != null }
+                        onOpen(id)
+                    } finally { opening = false }
+                }
+            }, enabled = !opening)
+            TermButton("scan list ›", onScanList)
+        }
         if (rows.isEmpty()) Text("No Trades yet.", Modifier.padding(12.dp), color = OnSurfaceMuted)
         LazyColumn {
             items(rows, key = { it.uuid }) { r ->
                 Column(Modifier.fillMaxWidth().tappable { onOpen(r.uuid) }) {
                     OneLine(r.label, style = MaterialTheme.typography.bodyMedium)
                     Amount(r.difference, style = MaterialTheme.typography.bodySmall, softWrap = false, maxLines = 1)
-                    OneLine(r.detail, style = MaterialTheme.typography.labelSmall, color = OnSurfaceMuted)
+                    OneLine(r.detail, style = MaterialTheme.typography.labelSmall, color = if (r.old) MaterialTheme.colorScheme.primary else OnSurfaceMuted)
                 }
                 Hairline()
             }

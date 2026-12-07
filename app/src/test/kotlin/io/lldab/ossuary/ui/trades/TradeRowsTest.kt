@@ -5,6 +5,8 @@ import io.lldab.ossuary.domain.Card
 import io.lldab.ossuary.domain.CardDraft
 import io.lldab.ossuary.domain.Condition
 import io.lldab.ossuary.domain.GetEntry
+import io.lldab.ossuary.domain.LeftOut
+import io.lldab.ossuary.domain.Listed
 import io.lldab.ossuary.domain.Printing
 import io.lldab.ossuary.domain.CompletedTrade
 import io.lldab.ossuary.domain.Finish
@@ -39,8 +41,40 @@ class TradeRowsTest {
         assertEquals("1× Opt · XLN #65 · foil · LP · JA · Unconfirmed", getLineText(foil))
     }
 
+    @Test fun anOpenTradeShowsItsAgeAndStandsOutAfterTwoWeeks() {
+        fun row(now: String) = tradeRows(state, now).first { it.uuid == "t2" }   // began 6 Dec 10:00
+        assertEquals("open · Give side 1 Card · Get side 0 Cards", row("2026-12-06T23:59:00").detail)
+        assertEquals("open 1 day · Give side 1 Card · Get side 0 Cards", row("2026-12-07T00:10:00").detail)
+        assertEquals("open 13 days · Give side 1 Card · Get side 0 Cards", row("2026-12-19T12:00:00").detail)
+        assertFalse(row("2026-12-19T12:00:00").old)
+        assertTrue(row("2026-12-20T00:00:00").old)
+        assertFalse(tradeRows(state, "2027-12-20T00:00:00").first { it.uuid == "t1" }.old)   // completed: never old
+        assertEquals("open · Give side 1 Card · Get side 0 Cards", row("2026-12-01T00:00:00").detail)   // the clock was set back
+    }
+
+    @Test fun anOpenTradeNamesWornAndUnpricedCards() {
+        val worn = cards.map { if (it.uuid == "c1") it.copy(condition = Condition.MP) else if (it.uuid == "c2") it.copy(condition = Condition.LP) else it }
+        val s = state.copy(cards = worn)
+        assertEquals(emptyList<String>(), tradeNotes(open, state))
+        assertEquals(listOf("1 worn Card (MP): Prices don't account for wear"), tradeNotes(open, s))
+        assertEquals(listOf("2 worn Cards (LP, MP): Prices don't account for wear", "1 Card without a Price: not in the total"),
+            tradeNotes(open.withGive("c2").withGive("c3"), s))
+    }
+
+    @Test fun aListsTotalShowsOnlyWhileItDiffersFromTheCash() {
+        val d = open.copy(getCashSek = 15, listed = Listed(412))
+        assertEquals(listOf("list said 412 kr"), tradeNotes(d, state))
+        assertEquals(emptyList<String>(), tradeNotes(d.copy(getCashSek = 412), state))
+    }
+
+    @Test fun whyAListMadeNoTrade() {
+        assertEquals("No Trade made: Opt · XLN #65 · NM: gone", nothingFreeText(listOf(LeftOut("Opt · XLN #65 · NM", "gone"))))
+        assertEquals("No Trade made: A: gone; B: in a Deck; and 2 more", nothingFreeText(
+            listOf(LeftOut("A", "gone"), LeftOut("B", "in a Deck"), LeftOut("C", "gone"), LeftOut("D", "gone"))))
+    }
+
     @Test fun openTradesFirstThenCompletedOnes() {
-        val rows = tradeRows(state)
+        val rows = tradeRows(state, "2026-12-06T12:00:00")
         assertEquals(listOf("t2", "t3", "t1"), rows.map { it.uuid })   // a sent draft shows once, through its completed Trade
         assertEquals("Erik", rows[0].label)
         assertEquals("open · Give side 1 Card · Get side 0 Cards", rows[0].detail)
