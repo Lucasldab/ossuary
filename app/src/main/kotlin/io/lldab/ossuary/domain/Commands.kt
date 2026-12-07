@@ -126,6 +126,10 @@ sealed interface Command {
 
     @Serializable @SerialName("set_digital")
     data class SetDigital(override val id: String, val on: Boolean) : Command
+
+    /** Every Card on a Give side on this phone, all of them each time; never in the outbox (CardCollection.tellHeld). */
+    @Serializable @SerialName("hold")
+    data class Hold(override val id: String, val cards: List<String>) : Command
 }
 
 /** The Card a command is about, or null for a Location, Trade, Deck or Lot command. */
@@ -141,7 +145,7 @@ val Command.cardUuid: String?
         is Command.Discard -> card
         is Command.SetCost -> card
         is Command.AddLocation, is Command.CompleteTrade, is Command.UndoTrade, is Command.AddDeck, is Command.RefreshDeck, is Command.SetDeck, is Command.DeleteDeck,
-        is Command.OpenLot, is Command.CloseLot, is Command.SetDigital -> null
+        is Command.OpenLot, is Command.CloseLot, is Command.SetDigital, is Command.Hold -> null
     }
 
 /** hearth's answer to one command: applied | duplicate | refused (with reason) | retry. */

@@ -18,6 +18,13 @@ class CommandsTest {
         assertEquals("""{"type":"set_digital","id":"dg1","on":true}""", OssuaryJson.encodeToString(Command.serializer(), c))
     }
 
+    @Test fun holdWire() {
+        assertEquals(json("""{"id":"h1","type":"hold","cards":["c1","c2"]}"""), encoded(Command.Hold("h1", listOf("c1", "c2"))))
+        assertEquals(json("""{"id":"h2","type":"hold","cards":[]}"""), encoded(Command.Hold("h2", emptyList())))   // an empty list is sent
+        assertNull(OssuaryJson.decodeFromString(Snapshot.serializer(), "{}").held)
+        assertEquals(listOf("c1"), OssuaryJson.decodeFromString(Snapshot.serializer(), """{"held":["c1"]}""").held)
+    }
+
     @Test fun snapshotDigitalDefaultsOff() {
         assertEquals(false, OssuaryJson.decodeFromString(Snapshot.serializer(), "{}").digital)
         assertEquals(true, OssuaryJson.decodeFromString(Snapshot.serializer(), """{"digital":true}""").digital)

@@ -12,6 +12,8 @@ import io.lldab.ossuary.domain.DeckLine
 import io.lldab.ossuary.domain.DeckSpec
 import io.lldab.ossuary.domain.Finish
 import io.lldab.ossuary.domain.GetEntry
+import io.lldab.ossuary.domain.LeftOut
+import io.lldab.ossuary.domain.Listed
 import io.lldab.ossuary.domain.Location
 import io.lldab.ossuary.domain.Lot
 import io.lldab.ossuary.domain.LotSpec
@@ -19,6 +21,7 @@ import io.lldab.ossuary.domain.Money
 import io.lldab.ossuary.domain.Paid
 import io.lldab.ossuary.domain.NewCard
 import io.lldab.ossuary.domain.OssuaryJson
+import io.lldab.ossuary.domain.PickList
 import io.lldab.ossuary.domain.Printing
 import io.lldab.ossuary.domain.Rates
 import io.lldab.ossuary.domain.Snapshot
@@ -30,6 +33,7 @@ import io.lldab.ossuary.domain.build
 import io.lldab.ossuary.domain.cardUuid
 import io.lldab.ossuary.domain.deckSourceName
 import io.lldab.ossuary.domain.label
+import io.lldab.ossuary.domain.pageSek
 import io.lldab.ossuary.domain.pickAll
 import io.lldab.ossuary.domain.pickFrom
 import io.lldab.ossuary.domain.pickIn
@@ -101,6 +105,14 @@ data class Moved(val moves: List<Pair<String, String>>)
 
 /** For a scanned Card name: the Suggested printing when hearth's agrees with the name, else the default Printing. Both null offline. */
 data class Lookup(val suggested: Printing?, val default: Printing?)
+
+/** What became of a scanned or shared Pick list. */
+sealed interface FromList {
+    data class Made(val trade: String) : FromList
+    data object NotAList : FromList
+    /** No Card on it is free, and none can be offered instead: no Trade was made. */
+    data class NothingFree(val left: List<LeftOut>) : FromList
+}
 
 private val STAMP: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss")
 
@@ -255,10 +267,51 @@ class CardCollection(
     }
 
     /** Change an open Trade (name, note, cash, removing a Card); a sent or unknown Trade is left as it is (false). */
-    suspend fun editTrade(uuid: String, change: (TradeDraft) -> TradeDraft): Boolean = db.withTransaction {
-        val d = dao.tradeDraft(uuid)?.draft()?.takeIf { it.open }
-        if (d != null) dao.putTradeDraft(TradeDraftRow.of(change(d)))
-        d != null
+    suspend fun editTrade(uuid: String, change: (TradeDraft) -> TradeDraft): Boolean {
+        val (before, after) = db.withTransaction {
+            val d = dao.tradeDraft(uuid)?.draft()?.takeIf { it.open }
+            val to = d?.let(change)
+            if (to != null) dao.putTradeDraft(TradeDraftRow.of(to))
+            d to to
+        }
+        if (before?.give != after?.give) onChange()
+        return before != null
+    }
+
+    /** A Pick list ([text]: its QR code, or a message with its link) as a new open Trade, at this phone's Prices. Works offline. */
+    suspend fun tradeFromList(text: String): FromList {
+        val list = PickList.parse(text) ?: return FromList.NotAList
+        val s = current()
+        val made = db.withTransaction {
+            val taken = TradeDraft.givenElsewhere(dao.allTradeDrafts().map { it.draft() })
+            val p = list.pick(s.cards, s.locations, s.decks, taken, s.rates)
+            if (p.give.isEmpty() && p.left.all { it.offer.isEmpty() }) return@withTransaction FromList.NothingFree(p.left)
+            val d = TradeDraft(uuid = newId(), createdAt = clock(), give = p.give, getCashSek = p.sek,
+                listed = Listed(list.saidSek, p.left).takeIf { p.left.isNotEmpty() || p.sek != list.saidSek })
+            dao.putTradeDraft(TradeDraftRow.of(d))
+            FromList.Made(d.uuid)
+        }
+        if (made is FromList.Made) onChange()
+        return made
+    }
+
+    /** Put the copies offered for [left] on [trade]'s Give side and their Prices on its cash. False when one is no longer free. */
+    suspend fun takeOffer(trade: String, left: LeftOut): Boolean {
+        val s = current()
+        val cards = left.offer.map { s.card(it)?.takeIf { c -> c.goneAt == null } ?: return false }
+        val done = db.withTransaction {
+            val drafts = dao.allTradeDrafts().map { it.draft() }
+            val d = drafts.find { it.uuid == trade }?.takeIf { it.open }
+            val listed = d?.listed
+            if (d == null || listed == null || left !in listed.left || left.offer.any { it in TradeDraft.givenElsewhere(drafts) }) false
+            else {
+                dao.putTradeDraft(TradeDraftRow.of(d.copy(give = d.give + left.offer, getCashSek = d.getCashSek + cards.sumOf { it.pageSek(s.rates) },
+                    listed = listed.copy(left = listed.left - left), refusal = null)))
+                true
+            }
+        }
+        if (done) onChange()
+        return done
     }
 
     /** Put an owned Card on [trade]'s Give side. False when it is Gone, unknown, or on another Trade's Give side. */
@@ -269,15 +322,18 @@ class CardCollection(
         val c = current().card(card)
         if (c == null) return "a Card is no longer in the Collection"
         if (c.goneAt != null) return "${c.name ?: "a Card"} is Gone"
-        return db.withTransaction {
+        var added = false
+        val why = db.withTransaction {
             val drafts = dao.allTradeDrafts().map { it.draft() }
             val d = drafts.find { it.uuid == trade }?.takeIf { it.open }
             when {
                 d == null -> "the Trade is no longer open"
                 card in TradeDraft.givenElsewhere(drafts, except = trade) -> "${c.name ?: "a Card"} is on another Trade's Give side"
-                else -> { dao.putTradeDraft(TradeDraftRow.of(d.withGive(card))); null }
+                else -> { added = card !in d.give; dao.putTradeDraft(TradeDraftRow.of(d.withGive(card))); null }
             }
         }
+        if (added) onChange()
+        return why
     }
 
     /** [quantity] Cards like [draft] onto [trade]'s Get side; Confirmed only as the Scan sheet allowed (D7). False when the Trade is not open. */
@@ -288,9 +344,10 @@ class CardCollection(
 
     /** Delete an open Trade; no Card changes. */
     suspend fun deleteTrade(uuid: String) {
-        db.withTransaction {
-            if (dao.tradeDraft(uuid)?.draft()?.open == true) dao.deleteTradeDrafts(listOf(uuid))
+        val deleted = db.withTransaction {
+            dao.tradeDraft(uuid)?.draft()?.takeIf { it.open }?.also { dao.deleteTradeDrafts(listOf(uuid)) }
         }
+        if (deleted?.give?.isNotEmpty() == true) onChange()
     }
 
     /**
@@ -300,7 +357,7 @@ class CardCollection(
     suspend fun restoreTrade(d: TradeDraft): List<String> {
         // read before the transaction, as give() does: collecting the state flow inside it can stall
         val cards = current().cards.associateBy { it.uuid }
-        return db.withTransaction { restoreTradeIn(d, cards) }
+        return db.withTransaction { restoreTradeIn(d, cards) }.also { if (d.give.isNotEmpty()) onChange() }
     }
 
     private suspend fun restoreTradeIn(d: TradeDraft, cards: Map<String, Card>): List<String> {
@@ -512,7 +569,7 @@ class CardCollection(
     suspend fun sync(): HearthStatus = syncing.withLock {
         val result = try {
             flush()
-            pull()
+            tellHeld(pull())
             try {
                 refreshCatalog()
             } catch (e: IOException) {
@@ -575,7 +632,17 @@ class CardCollection(
         }
     }
 
-    private suspend fun pull() {
+    /**
+     * Cards on a Give side are reserved on the public page. hearth gets only their uuids, and only when its set
+     * differs, so a lost answer or a cleared set is put right by the next sync.
+     */
+    private suspend fun tellHeld(snapshot: Snapshot) {
+        val known = snapshot.held ?: return
+        val mine = TradeDraft.givenElsewhere(dao.allTradeDrafts().map { it.draft() })
+        if (mine != known.toSet()) hearth.send(listOf(Command.Hold(newId(), mine.sorted())))
+    }
+
+    private suspend fun pull(): Snapshot {
         val snapshot = hearth.collection()
         db.withTransaction {
             dao.putSnapshot(SnapshotRow(json = OssuaryJson.encodeToString(Snapshot.serializer(), snapshot)))
@@ -587,6 +654,7 @@ class CardCollection(
             val waiting = dao.outboxIds().toSet()
             dao.deleteTradeDrafts(dao.allTradeDrafts().map { it.draft() }.filter { !it.open && it.sentAs !in waiting }.map { it.uuid })
         }
+        return snapshot
     }
 
     private suspend fun refreshCatalog() {

@@ -90,6 +90,7 @@ fun overlay(snapshot: Snapshot, pending: List<Pending>): View {
                 c.lot.uuid, c.lot.label, c.lot.amount, c.lot.currency, Costs.toEur(c.lot.amount, c.lot.currency, rates), p.at, pending = true,
             )
             is Command.SetDigital -> digital = c.on
+            is Command.Hold -> {}
             is Command.CloseLot -> lots[c.lot]?.takeIf { it.open }?.let { lot ->
                 lots[c.lot] = lot.copy(closedAt = p.at, pending = true)
                 closeLot(lot, cards)

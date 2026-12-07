@@ -102,7 +102,7 @@ class TradesTest {
         assertEquals(listOf("c1"), shown.side(Side.GIVE).map { it.card })
         assertFalse(s.draft(t)!!.open)
         assertEquals(1, s.waiting)
-        assertEquals(1, changes)
+        assertEquals(2, changes)   // the Give side, then the completed Trade
     }
 
     @Test fun afterSyncTheTradeComesFromHearthAndTheDraftGoes() = runTest {

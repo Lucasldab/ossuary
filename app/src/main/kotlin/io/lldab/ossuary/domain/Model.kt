@@ -82,6 +82,8 @@ data class Snapshot(
     val decks: List<Deck> = emptyList(),
     val lots: List<Lot> = emptyList(),
     val digital: Boolean = false,
+    /** The Cards hearth shows as reserved; null: a hearth older than v0.10, which knows no such thing. */
+    val held: List<String>? = null,
 )
 
 @Serializable

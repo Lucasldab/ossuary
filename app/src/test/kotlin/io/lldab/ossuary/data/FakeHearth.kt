@@ -47,7 +47,7 @@ class FakeHearth : Hearth {
     val printings = mutableListOf<Printing>()
     val batches = mutableListOf<List<Command>>()
     val catalogAsks = mutableListOf<String?>()
-    val rates = Rates("2026-12-04", 1.0801, 11.236)
+    var rates = Rates("2026-12-04", 1.0801, 11.236)
     val cards = linkedMapOf<String, Card>()
     val trades = linkedMapOf<String, CompletedTrade>()
     val decks = linkedMapOf<String, Deck>()
@@ -58,6 +58,9 @@ class FakeHearth : Hearth {
     val locations = mutableListOf(Location("loc-1", "Trade binder"))
     private val outcomes = mutableMapOf<String, CommandResult>()
 
+    /** Cards on open Trades as hearth has them; null: a hearth older than v0.10. */
+    var held: List<String>? = null
+
     private fun gate() {
         if (noAddress) throw HearthException(null, "no address", noAddress = true)
         if (!reachable) throw HearthException(null, "unreachable")
@@ -67,7 +70,7 @@ class FakeHearth : Hearth {
     override suspend fun collection(): Snapshot {
         gate()
         if (failPull) throw HearthException(null, "connection reset")
-        return Snapshot(cards.values.toList(), locations.toList(), rates, "loc-1", trades = trades.values.reversed(), decks = decks.values.toList(), lots = lots.values.toList(), digital = digital)
+        return Snapshot(cards.values.toList(), locations.toList(), rates, "loc-1", trades = trades.values.reversed(), decks = decks.values.toList(), lots = lots.values.toList(), digital = digital, held = held)
     }
 
     override suspend fun send(commands: List<Command>): List<CommandResult> {
@@ -148,6 +151,7 @@ class FakeHearth : Hearth {
             is Command.OpenLot -> lots[c.lot.uuid] = Lot(c.lot.uuid, c.lot.label, c.lot.amount, c.lot.currency,
                 eur(Paid(c.lot.amount, c.lot.currency, c.lot.on)), "2026-12-06T09:00:00")
             is Command.SetDigital -> digital = c.on
+            is Command.Hold -> held = c.cards
             is Command.CloseLot -> lots.computeIfPresent(c.lot) { _, lot ->
                 val amountEur = lot.amountEur ?: 0.0
                 val members = cards.values.filter { it.lot == lot.uuid }

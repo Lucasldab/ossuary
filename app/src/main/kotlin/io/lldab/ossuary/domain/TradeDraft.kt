@@ -61,6 +61,10 @@ private fun totals(give: SideTotal, get: SideTotal, rates: Rates?): TradeTotals 
     return TradeTotals(give, get, diff, give.cards.approx || get.cards.approx)
 }
 
+/** What a Trade made from a Pick list still has to say: the total on the visitor's screen, and what was left out. */
+@Serializable
+data class Listed(val saidSek: Long, val left: List<LeftOut> = emptyList())
+
 /**
  * A Trade being put together (spec "TradeDraft"): only on this phone until Complete sends it as one
  * command. [sentAs] is that command's id until hearth answers; [refusal] is hearth's reason when it refused.
@@ -77,6 +81,7 @@ data class TradeDraft(
     val getCashSek: Long = 0,
     val sentAs: String? = null,
     val refusal: String? = null,
+    val listed: Listed? = null,
 ) {
     val open: Boolean get() = sentAs == null
     val isEmpty: Boolean get() = give.isEmpty() && get.isEmpty()
