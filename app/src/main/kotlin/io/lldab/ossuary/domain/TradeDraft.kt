@@ -31,13 +31,12 @@ data class SideTotal(val cards: Total, val cashSek: Long, val count: Int)
 
 /** Both sides, and the Get side minus the Give side in EUR, cash included (null: cash without ECB rates). */
 data class TradeTotals(val give: SideTotal, val get: SideTotal, val differenceEur: Double?, val approx: Boolean) {
-    /** "You get €0.13 · 1 kr more", "You give …", "Even"; prefixed ≈ while approximate. */
+    /** "They give you: €0.13 · 1 kr", "You give them: …", or "Even" when nothing is left to show; ≈ while approximate. */
     fun differenceText(rates: Rates?): String {
         val d = differenceEur ?: return "The difference needs ECB rates: sync with hearth"
         val prefix = if (approx) "≈" else ""
-        if (abs(d) < 0.005) return prefix + "Even"
-        val amount = Money.both(abs(d), rates)
-        return if (d > 0) "${prefix}You get $amount more" else "${prefix}You give $amount more"
+        if (abs(d) * maxOf(1.0, rates?.sek ?: 1.0) < 0.005) return prefix + "Even"
+        return (if (d > 0) "They give you: " else "You give them: ") + prefix + Money.exact(abs(d), rates)
     }
 
     /** [differenceText] for a list row: the missing-rates message is shortened. */
@@ -57,7 +56,7 @@ private fun totals(give: SideTotal, get: SideTotal, rates: Rates?): TradeTotals 
     fun cashEur(sek: Long): Double? = if (sek == 0L) 0.0 else rates?.takeIf { it.sek > 0 }?.let { sek / it.sek }
     val giveCash = cashEur(give.cashSek)
     val getCash = cashEur(get.cashSek)
-    val diff = if (giveCash == null || getCash == null) null else round2(get.cards.eur + getCash - give.cards.eur - giveCash)
+    val diff = if (giveCash == null || getCash == null) null else get.cards.eur + getCash - give.cards.eur - giveCash
     return TradeTotals(give, get, diff, give.cards.approx || get.cards.approx)
 }
 

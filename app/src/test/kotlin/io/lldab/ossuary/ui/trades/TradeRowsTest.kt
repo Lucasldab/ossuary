@@ -78,7 +78,7 @@ class TradeRowsTest {
         assertEquals(listOf("t2", "t3", "t1"), rows.map { it.uuid })   // a sent draft shows once, through its completed Trade
         assertEquals("Erik", rows[0].label)
         assertEquals("open · Give side 1 Card · Get side 0 Cards", rows[0].detail)
-        assertEquals("You give €1.36 · 15 kr more", rows[0].difference)
+        assertEquals("You give them: €1.36 · 15 kr", rows[0].difference)
         assertEquals("completed 6 Dec · waiting for hearth", rows[1].detail)
         assertEquals("completed 5 Dec", rows[2].detail)
     }

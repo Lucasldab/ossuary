@@ -39,6 +39,10 @@ object Money {
 
     fun both(eur: Double, rates: Rates?): String = if (rates == null) eur(eur) else "${eur(eur)} · ${sek(eur, rates)}"
 
+    /** Like [both], but under 1 kr with öre: "€0.04 · 0.46 kr". */
+    fun exact(eur: Double, rates: Rates?): String =
+        if (rates == null || eur * rates.sek >= 0.995) both(eur, rates) else "${eur(eur)} · ${String.format(Locale.ROOT, "%.2f", eur * rates.sek)} kr"
+
     /** The EUR and SEK halves of an amount, for rows that show them apart: "≈€2.12" and "24 kr" (null without rates). */
     data class Parts(val eur: String, val sek: String?)
 
