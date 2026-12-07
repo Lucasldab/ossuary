@@ -55,7 +55,8 @@ class MainActivity : ComponentActivity() {
     private fun receive(intent: Intent?) {
         // opened from Recents, Android hands over the old intent again
         if (intent?.action != Intent.ACTION_SEND || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
-        shared.value = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty()   // styled text is no String
+        // a CharSequence: styled text is no String. None at all: Android reopened the task after an update, without its extras
+        shared.value = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString() ?: return
     }
 
     override fun onNewIntent(intent: Intent) {
