@@ -86,6 +86,15 @@ class PickListTest {
         assertEquals("in another Trade", why(card("a", gone = true), card("b"), taken = setOf("b")).why)
     }
 
+    @Test fun saysWhenThereAreFewerCopiesThanAsked() {
+        assertEquals("no more copies", pick("2.DSK.407.F.NM.EN", card("a")).left.single().why)
+    }
+
+    @Test fun roundsHalvesAsThePageDoes() {
+        // Python's round() on the page: halves to the even number
+        assertEquals(32L to 34L, card("a", eur = 3.25).pageSek(rates) to card("a", eur = 3.35).pageSek(rates))
+    }
+
     @Test fun countsSeveralMissingCopiesOnOneLine() {
         val p = pick("3.DSK.407.F.NM.EN", card("a"), card("b", gone = true))
         assertEquals(listOf("a"), p.give)

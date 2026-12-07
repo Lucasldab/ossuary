@@ -55,7 +55,7 @@ class MainActivity : ComponentActivity() {
     private fun receive(intent: Intent?) {
         // opened from Recents, Android hands over the old intent again
         if (intent?.action != Intent.ACTION_SEND || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
-        shared.value = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
+        shared.value = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty()   // styled text is no String
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -89,6 +89,8 @@ class MainActivity : ComponentActivity() {
                             is FromList.Made -> {
                                 container.state.awaitState { it.draft(r.trade) != null }
                                 nav.currentBackStackEntryFlow.first()   // the first screen is up
+                                // Settings is no part of a tab, as below
+                                if (nav.currentDestination?.route == "settings") nav.popBackStack()
                                 nav.navigate("trades") { launchSingleTop = true; popUpTo("scan") { saveState = true } }
                                 nav.navigate("trade/${r.trade}")
                             }

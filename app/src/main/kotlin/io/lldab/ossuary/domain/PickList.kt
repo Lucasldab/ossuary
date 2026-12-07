@@ -3,7 +3,6 @@ package io.lldab.ossuary.domain
 import kotlinx.serialization.Serializable
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
-import kotlin.math.roundToLong
 
 /** One line of a Pick list: [quantity] Cards of a Printing in one Finish, condition and language. */
 data class PickEntry(val quantity: Int, val set: String, val number: String, val finish: Finish, val condition: Condition, val lang: String) {
@@ -34,14 +33,8 @@ data class Picked(val give: List<String>, val sek: Long, val left: List<LeftOut>
 data class PickList(val saidSek: Long, val entries: List<PickEntry>) {
     /** [taken]: Cards on a Trade's Give side already. */
     fun pick(cards: List<Card>, locations: List<Location>, decks: List<Deck>, taken: Set<String>, rates: Rates?): Picked {
-        val inDecks = boxes(decks) + locations.filter { it.name.startsWith("Deck:", ignoreCase = true) }.map { it.uuid }
-        fun why(c: Card): String? = when {
-            c.goneAt != null -> "gone"
-            c.uuid in taken -> "in another Trade"
-            c.location in inDecks -> "in a Deck"
-            c.status != Status.CONFIRMED -> "not Confirmed"
-            else -> null
-        }
+        val inDecks = deckLocations(locations, decks)
+        fun why(c: Card) = whyNotFree(c, inDecks, taken)
         val give = LinkedHashSet<String>()
         val short = mutableListOf<Pair<PickEntry, Int>>()
         for (e in entries) {
@@ -58,7 +51,8 @@ data class PickList(val saidSek: Long, val entries: List<PickEntry>) {
             val alike = cards.filter { e.matches(it) }
             val reasons = alike.filter { it.uuid !in give }.mapNotNull(::why)
             // "gone" says least: a copy still here explains more
-            val why = reasons.firstOrNull { it != "gone" } ?: reasons.firstOrNull() ?: "not in the Collection"
+            val why = reasons.firstOrNull { it != "gone" } ?: reasons.firstOrNull()
+                ?: if (alike.isEmpty()) "not in the Collection" else "no more copies"
             val name = alike.firstOrNull()?.name ?: offer.firstOrNull()?.let { id -> cards.first { it.uuid == id }.name }
             LeftOut(e.text(missing, name), why, offer)
         }
@@ -116,8 +110,21 @@ data class PickList(val saidSek: Long, val entries: List<PickEntry>) {
     }
 }
 
-/** A Card's Price in whole SEK as the public page rounds it (publish.py): never below 1 kr; 0 without a Price or rates. */
+/** Locations whose Cards the public page leaves out: Decks' boxes, and any other "Deck: …". */
+fun deckLocations(locations: List<Location>, decks: List<Deck>): Set<String> =
+    boxes(decks) + locations.filter { it.name.startsWith("Deck:", ignoreCase = true) }.map { it.uuid }
+
+/** Why a Pick list cannot have [c], or null when it can; [taken]: Cards on a Give side. */
+fun whyNotFree(c: Card, inDecks: Set<String>, taken: Set<String>): String? = when {
+    c.goneAt != null -> "gone"
+    c.uuid in taken -> "in another Trade"
+    c.location in inDecks -> "in a Deck"
+    c.status != Status.CONFIRMED -> "not Confirmed"
+    else -> null
+}
+
+/** A Card's Price in whole SEK as the public page rounds it (publish.py): halves to even, never below 1 kr; 0 without a Price or rates. */
 fun Card.pageSek(rates: Rates?): Long {
     val eur = priceEur ?: return 0
-    return if (rates == null) 0 else maxOf(1L, (eur * rates.sek).roundToLong())
+    return if (rates == null) 0 else maxOf(1L, Math.rint(eur * rates.sek).toLong())
 }

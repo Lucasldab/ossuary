@@ -21,7 +21,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     override suspend fun doWork(): Result {
         val collection = (applicationContext as OssuaryApp).container.collection
         return when (collection.sync()) {
-            HearthStatus.OK -> if (collection.state.first().waiting > 0) Result.retry() else Result.success()
+            HearthStatus.OK -> if (collection.state.first().waiting > 0 || collection.heldDue) Result.retry() else Result.success()
             HearthStatus.UNREACHABLE -> Result.retry()
             // a wrong token or a missing address stays so until Settings changes it; Settings syncs then
             HearthStatus.UNAUTHORIZED, HearthStatus.NO_ADDRESS, HearthStatus.UNKNOWN -> Result.success()

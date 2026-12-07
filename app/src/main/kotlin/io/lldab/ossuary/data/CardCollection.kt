@@ -31,6 +31,7 @@ import io.lldab.ossuary.domain.Typed
 import io.lldab.ossuary.domain.boxes
 import io.lldab.ossuary.domain.build
 import io.lldab.ossuary.domain.cardUuid
+import io.lldab.ossuary.domain.deckLocations
 import io.lldab.ossuary.domain.deckSourceName
 import io.lldab.ossuary.domain.label
 import io.lldab.ossuary.domain.pageSek
@@ -38,6 +39,7 @@ import io.lldab.ossuary.domain.pickAll
 import io.lldab.ossuary.domain.pickFrom
 import io.lldab.ossuary.domain.pickIn
 import io.lldab.ossuary.domain.returnTo
+import io.lldab.ossuary.domain.whyNotFree
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -134,6 +136,9 @@ class CardCollection(
     private val newId: () -> String = { UUID.randomUUID().toString() },
 ) {
     private val dao = db.dao()
+    /** hearth could not store the reserved Cards just now: SyncWorker tries again. */
+    @Volatile var heldDue = false
+        private set
     private val syncing = Mutex()
     private val building = Mutex()
     private val status = MutableStateFlow(HearthStatus.UNKNOWN)
@@ -295,20 +300,21 @@ class CardCollection(
         return made
     }
 
-    /** Put the copies offered for [left] on [trade]'s Give side and their Prices on its cash. False when one is no longer free. */
+    /** Put the copies offered for [left] that are still free on [trade]'s Give side, and their Prices on its cash. False when none is. */
     suspend fun takeOffer(trade: String, left: LeftOut): Boolean {
         val s = current()
-        val cards = left.offer.map { s.card(it)?.takeIf { c -> c.goneAt == null } ?: return false }
+        val inDecks = deckLocations(s.locations, s.decks)
         val done = db.withTransaction {
             val drafts = dao.allTradeDrafts().map { it.draft() }
-            val d = drafts.find { it.uuid == trade }?.takeIf { it.open }
-            val listed = d?.listed
-            if (d == null || listed == null || left !in listed.left || left.offer.any { it in TradeDraft.givenElsewhere(drafts) }) false
-            else {
-                dao.putTradeDraft(TradeDraftRow.of(d.copy(give = d.give + left.offer, getCashSek = d.getCashSek + cards.sumOf { it.pageSek(s.rates) },
-                    listed = listed.copy(left = listed.left - left), refusal = null)))
-                true
-            }
+            val d = drafts.find { it.uuid == trade }?.takeIf { it.open } ?: return@withTransaction false
+            val listed = d.listed?.takeIf { left in it.left } ?: return@withTransaction false
+            val taken = TradeDraft.givenElsewhere(drafts)
+            val free = left.offer.mapNotNull(s::card).filter { whyNotFree(it, inDecks, taken) == null }
+            // whatever was not free is no longer offered; the line goes only when every copy joined
+            val rest = listed.left.mapNotNull { if (it != left) it else if (free.size == left.offer.size) null else it.copy(offer = emptyList()) }
+            dao.putTradeDraft(TradeDraftRow.of(d.copy(give = d.give + free.map { it.uuid }, getCashSek = d.getCashSek + free.sumOf { it.pageSek(s.rates) },
+                listed = listed.copy(left = rest), refusal = null)))
+            free.isNotEmpty()
         }
         if (done) onChange()
         return done
@@ -639,7 +645,11 @@ class CardCollection(
     private suspend fun tellHeld(snapshot: Snapshot) {
         val known = snapshot.held ?: return
         val mine = TradeDraft.givenElsewhere(dao.allTradeDrafts().map { it.draft() })
-        if (mine != known.toSet()) hearth.send(listOf(Command.Hold(newId(), mine.sorted())))
+        heldDue = false
+        if (mine == known.toSet()) return
+        val answer = hearth.send(listOf(Command.Hold(newId(), mine.sorted()))).firstOrNull()
+        // as in flush: an internal error stored nothing and is worth another try, a real refusal is not
+        heldDue = answer == null || answer.status == "retry" || answer.reason?.startsWith("internal error") == true
     }
 
     private suspend fun pull(): Snapshot {

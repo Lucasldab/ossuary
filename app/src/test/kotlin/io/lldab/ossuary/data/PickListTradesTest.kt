@@ -113,6 +113,47 @@ class PickListTradesTest {
         assertEquals(listOf("c1", "c2"), state().draft(t)!!.give)
     }
 
+    @Test fun anOfferMovedIntoADeckIsRefusedAndNoLongerOffered() = runTest {
+        owned()
+        val t = made("#L1/120/3.DSK.407.N.NM.EN")
+        collection.move("c3", collection.addLocation("Deck: Brew"))
+        assertFalse(collection.takeOffer(t, state().draft(t)!!.listed!!.left.single()))
+        val d = state().draft(t)!!
+        assertEquals(listOf("c1", "c2") to 80L, d.give to d.getCashSek)
+        assertTrue(d.listed!!.left.single().offer.isEmpty())
+    }
+
+    @Test fun ofTwoOfferedCopiesTheFreeOneJoins() = runTest {
+        owned()
+        hearth.cards["c4"] = hearth.cards.getValue("c3").copy(uuid = "c4")
+        collection.sync()
+        val t = made("#L1/160/4.DSK.407.N.NM.EN")
+        collection.markGone("c3")
+        assertTrue(collection.takeOffer(t, state().draft(t)!!.listed!!.left.single()))
+        assertEquals(listOf("c1", "c2", "c4") to 120L, state().draft(t)!!.let { it.give to it.getCashSek })
+    }
+
+    @Test fun aHoldHearthCouldNotStoreIsDueUntilItIs() = runTest {
+        owned()
+        collection.give(collection.newTrade(), "c1")
+        hearth.transient = { if (it is Command.Hold) "OperationalError" else null }
+        collection.sync()
+        // FakeHearth fails each command id once; the next sync sends a new one
+        assertTrue(collection.heldDue)
+        hearth.transient = { null }
+        collection.sync()
+        assertFalse(collection.heldDue)
+        assertEquals(listOf("c1"), hearth.held)
+    }
+
+    @Test fun aHoldHearthRefusesForGoodIsNotRetried() = runTest {
+        owned()
+        collection.give(collection.newTrade(), "c1")
+        hearth.refuse = { if (it is Command.Hold) "bad cards" else null }
+        collection.sync()
+        assertFalse(collection.heldDue)
+    }
+
     @Test fun hearthLearnsWhichCardsAreOnOpenTrades() = runTest {
         owned()
         val t = collection.newTrade()
