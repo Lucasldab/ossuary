@@ -181,4 +181,15 @@ class BuildingTest {
         val b = build(d, listOf(d), listOf(card("o", "Opt", "box", keepOut = true)), names)!!
         assertEquals(1 to 0, b.mainBuilt to b.missing); assertTrue(b.out.isEmpty())
     }
+
+    @Test fun aLineShowsTheBuiltCopyThenTheCheapestUsableOne() {
+        val d = Deck("d", "D", Deck.PASTED, location = "box", cards = listOf(DeckLine("Opt", 1, imageId = "list")))
+        val kept = card("k", "Opt", "binder", 0.1, Finish.FOIL, keepOut = true).copy(scryfallId = "kept")
+        val cheap = card("c", "Opt", "binder", 0.5).copy(scryfallId = "cheap")
+        val dear = card("e", "Opt", "binder", 3.0).copy(scryfallId = "dear")
+        fun line(vararg cards: Card) = build(d, listOf(d), cards.toList()) { it }!!.lines.single()
+        assertEquals("cheap" to null, line(kept, dear, cheap).let { it.image to it.finish })
+        assertEquals("dear", line(kept, cheap, dear.copy(location = "box")).image)
+        assertEquals("list" to null, line(kept).let { it.image to it.finish })
+    }
 }

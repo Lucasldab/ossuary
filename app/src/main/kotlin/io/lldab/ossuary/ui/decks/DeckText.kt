@@ -70,6 +70,10 @@ fun wantedTitle(name: String, wanted: Int): String = times(wanted) + name
 /** `Deckbox 1 · Trade binder 1`, `elsewhere: …` when the Cards are not in the Deck's Location. */
 fun ownedMeta(r: OwnedRow): String = (if (r.elsewhere) "elsewhere: " else "") + r.places.joinToString(" · ") { "${it.name} ${it.count}" }
 
+/** `BLC #132 · NM`, `TOR #46 · LP · ja`: one copy among others of the same name. */
+fun copyTitle(c: Card): String =
+    listOfNotNull(c.set?.let { "${it.uppercase()} #${c.number}" } ?: "Printing unknown", c.condition.name, c.lang.takeIf { it != "en" }).joinToString(" · ")
+
 /** `1 owned, 2 wanted (also Zevlor)`. */
 fun sharedMeta(r: SharedRow): String = "${r.owned} owned, ${r.wantedAll} wanted (also ${r.others.joinToString(", ")})"
 

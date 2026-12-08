@@ -43,7 +43,8 @@ again).
 or `missing`. Tapping an `in …` line moves one Card into the box (from another Deck's box it
 asks first) and `build all ›` moves them all but never from another Deck, with Undo.
 Cards the list no longer wants show under `out`, each with `take out ›`.
-A Card set to `decks: keep out` in its detail is never counted or moved by any Deck.
+Tapping any other line you own lists its copies, each with `use` or `keep out` (on an `in …` line:
+a long press). A kept-out Card is never counted or moved by any Deck; its own detail has the same choice.
 
 ## Cost
 

@@ -2,6 +2,7 @@ package io.lldab.ossuary.ui.decks
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -10,9 +11,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -41,12 +44,15 @@ import io.lldab.ossuary.domain.boxes
 import io.lldab.ossuary.domain.build
 import io.lldab.ossuary.domain.pickAll
 import io.lldab.ossuary.domain.pickIn
+import io.lldab.ossuary.domain.copies
 import io.lldab.ossuary.domain.coverage
+import io.lldab.ossuary.domain.nameKey
 import io.lldab.ossuary.ui.Amount
 import io.lldab.ossuary.ui.CardImage
 import io.lldab.ossuary.ui.CardRow
 import io.lldab.ossuary.ui.MarkedLine
 import io.lldab.ossuary.ui.CardTile
+import io.lldab.ossuary.ui.ChoiceRow
 import io.lldab.ossuary.ui.ViewMenu
 import io.lldab.ossuary.ui.tileRows
 import io.lldab.ossuary.ui.Hairline
@@ -74,6 +80,8 @@ fun DeckScreen(container: AppContainer, uuid: String, onFind: (String) -> Unit, 
     var settings by remember(uuid) { mutableStateOf(false) }
     // `take from Zevlor?`: the line's name and the other Deck's box
     var taking by remember(uuid) { mutableStateOf<Pair<String, Place>?>(null) }
+    // the line whose copies are open: which of them Decks may use
+    var choosing by remember(uuid) { mutableStateOf<String?>(null) }
     if (deck == null) {
         // deleted, or never there (a restored route): once the database is read, go back
         if (state.loaded) LaunchedEffect(uuid) { onBack() }
@@ -97,6 +105,9 @@ fun DeckScreen(container: AppContainer, uuid: String, onFind: (String) -> Unit, 
     val body = MaterialTheme.typography.bodyMedium
     val small = MaterialTheme.typography.labelSmall
     val rowsView = view == ListView.ROWS
+    val ownedKeys = remember(state.cards) { state.cards.filter { it.goneAt == null }.mapNotNullTo(HashSet()) { c -> c.name?.let(::nameKey) } }
+    /** Opens the line's copies; a line without any has no action and no ripple. */
+    fun Modifier.opens(name: String) = if (nameKey(name) in ownedKeys) clickable { choosing = name } else this
     fun image(id: String?, thumb: Boolean) = id?.let { container.imageUrl(it, small = thumb) }
 
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
@@ -143,8 +154,9 @@ fun DeckScreen(container: AppContainer, uuid: String, onFind: (String) -> Unit, 
                 }
             }
             fun eur(l: BuildLine) = if (l.missing == 0) "" else buildMissingEur(l)?.let { "≈" + Money.eur(it) } ?: "no price"
-            // built and missing lines have no action: no ripple
-            fun tappable(l: BuildLine) = if (l.elsewhere.isEmpty() && l.inDecks.isEmpty()) Modifier else Modifier.clickable { tap(l) }
+            // an `in …` line moves on a tap, so its copies open on a long press; any other line's on a tap
+            fun tappable(l: BuildLine) = if (l.elsewhere.isEmpty() && l.inDecks.isEmpty()) Modifier.opens(l.name)
+                else Modifier.combinedClickable(onClick = { tap(l) }, onLongClick = { choosing = l.name })
             if (view == ListView.GRID) tileRows(b.lines, { "b:${it.side}:${it.name}" }) { l, m ->
                 BuildTile(wantedTitle(l.name, l.wanted), buildTileText(l), image(l.image, false), m.then(tappable(l)), l.finish)
             }
@@ -171,26 +183,26 @@ fun DeckScreen(container: AppContainer, uuid: String, onFind: (String) -> Unit, 
                 }
             }
             fun eur(r: io.lldab.ossuary.domain.MissingRow) = r.costEur?.let { "≈" + Money.eur(it) } ?: "no price"
-            if (view == ListView.GRID) tileRows(c.missing, { "m:" + it.name }) { r, m -> CardTile(missingText(r), eur(r), image(r.image, false), m) }
+            if (view == ListView.GRID) tileRows(c.missing, { "m:" + it.name }) { r, m -> CardTile(missingText(r), eur(r), image(r.image, false), m.opens(r.name)) }
             else items(c.missing, key = { "m:" + it.name }) { r ->
                 val cost = r.costEur
-                CardRow(missingText(r), "", eur(r), cost?.let { rates?.let { x -> Money.sek(it, x) } },
+                CardRow(missingText(r), "", eur(r), cost?.let { rates?.let { x -> Money.sek(it, x) } }, Modifier.opens(r.name),
                     thumb = rowsView, imageUrl = if (rowsView) image(r.image, true) else null)
             }
         }
         if (b == null && c.owned.isNotEmpty()) {
             item { OneLine("Owned", Modifier.padding(top = 12.dp, start = 6.dp), MaterialTheme.typography.titleSmall) }
-            if (view == ListView.GRID) tileRows(c.owned, { "o:" + it.name }) { r, m -> CardTile(wantedTitle(r.name, r.wanted), "", image(r.image, false), m, r.finish) }
+            if (view == ListView.GRID) tileRows(c.owned, { "o:" + it.name }) { r, m -> CardTile(wantedTitle(r.name, r.wanted), "", image(r.image, false), m.opens(r.name), r.finish) }
             else items(c.owned, key = { "o:" + it.name }) {
-                CardRow(wantedTitle(it.name, it.wanted), ownedMeta(it), "", null, thumb = rowsView, imageUrl = if (rowsView) image(it.image, true) else null,
+                CardRow(wantedTitle(it.name, it.wanted), ownedMeta(it), "", null, Modifier.opens(it.name), thumb = rowsView, imageUrl = if (rowsView) image(it.image, true) else null,
                     finish = it.finish)
             }
         }
         if (b == null && c.shared.isNotEmpty()) {
             item { OneLine("Shared", Modifier.padding(top = 12.dp, start = 6.dp), MaterialTheme.typography.titleSmall) }
-            if (view == ListView.GRID) tileRows(c.shared, { "s:" + it.name }) { r, m -> CardTile(wantedTitle(r.name, r.wanted), "", image(r.image, false), m, r.finish) }
+            if (view == ListView.GRID) tileRows(c.shared, { "s:" + it.name }) { r, m -> CardTile(wantedTitle(r.name, r.wanted), "", image(r.image, false), m.opens(r.name), r.finish) }
             else items(c.shared, key = { "s:" + it.name }) {
-                CardRow(wantedTitle(it.name, it.wanted), sharedMeta(it), "", null, thumb = rowsView, imageUrl = if (rowsView) image(it.image, true) else null,
+                CardRow(wantedTitle(it.name, it.wanted), sharedMeta(it), "", null, Modifier.opens(it.name), thumb = rowsView, imageUrl = if (rowsView) image(it.image, true) else null,
                     finish = it.finish)
             }
         }
@@ -202,6 +214,30 @@ fun DeckScreen(container: AppContainer, uuid: String, onFind: (String) -> Unit, 
             Text(if (deck.pending) "Waiting for hearth to read the Deck." else "No list yet. Refresh to read it again.",
                 Modifier.padding(12.dp), color = OnSurfaceMuted)
         }
+    }
+
+    choosing?.let { name ->
+        AlertDialog(
+            onDismissRequest = { choosing = null }, shape = RectangleShape,
+            title = { Text(name) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Decks use the cheapest copy that is not kept out.", style = small, color = OnSurfaceMuted)
+                    for (card in copies(name, state.cards)) Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        CardImage(container.cardImage(card, small = true), Modifier.size(width = 60.dp, height = 84.dp))
+                        Column {
+                            MarkedLine(copyTitle(card), card.finish, style = body)
+                            OneLine(state.locationName(card.location) ?: "another Location", style = small, color = OnSurfaceMuted)
+                            Amount(Money.cardPrice(card, rates), style = small)
+                            ChoiceRow(listOf(false, true), card.keepOut, { if (it) "keep out" else "use" }) { k ->
+                                if (k != card.keepOut) scope.launch { cards.setKeepOut(card.uuid, k) }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TermButton("Done", primary = true, onClick = { choosing = null }) },
+        )
     }
 
     taking?.let { (name, place) ->

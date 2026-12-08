@@ -34,7 +34,12 @@ private fun live(cards: List<Card>) = cards.filter { it.goneAt == null && it.nam
 /** Live Cards a Deck may use: a kept-out copy is never counted outside a box nor moved into one. */
 private fun usable(cards: List<Card>) = live(cards).filter { !it.keepOut }
 
-private val cheapestFirst = compareBy<Card> { it.priceEur == null }.thenBy { it.priceEur ?: 0.0 }.thenBy { it.uuid }
+/** The order Decks take copies in. */
+internal val cheapestFirst = compareBy<Card> { it.priceEur == null }.thenBy { it.priceEur ?: 0.0 }.thenBy { it.uuid }
+
+/** Every owned copy of [name], kept-out ones too, in the order Decks take them. */
+fun copies(name: String, cards: List<Card>): List<Card> =
+    live(cards).filter { nameKey(it.name!!) == nameKey(name) }.sortedWith(cheapestFirst)
 
 fun build(deck: Deck, decks: List<Deck>, cards: List<Card>, locationName: (String) -> String?): Build? {
     val box = deck.location ?: return null
@@ -78,8 +83,9 @@ fun build(deck: Deck, decks: List<Deck>, cards: List<Card>, locationName: (Strin
         val inDecks = usable.filter { it.location in boxOwners }.groupBy { it.location }.entries
             .sortedBy { boxOwners.getValue(it.key) }
             .mapNotNull { (loc, cs) -> claim(loc, cs, boxOwners.getValue(loc)) }
+        val shown = mine.filter { !it.keepOut || it.location == box }.sortedWith(compareBy<Card> { it.location != box }.then(cheapestFirst))
         BuildLine(w.name, w.side, w.qty, built, elsewhere, inDecks, w.price,
-            mine.firstNotNullOfOrNull { it.scryfallId } ?: w.image, lineFinish(mine.map { it.finish }))
+            shown.firstNotNullOfOrNull { it.scryfallId } ?: w.image, lineFinish(shown.map { it.finish }))
     }
     // Decks sharing this box each want their own Cards: only what none of them wants is out.
     val wantedPerKey = HashMap<String, Int>()

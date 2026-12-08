@@ -39,6 +39,23 @@ class CoverageTest {
         assertEquals(listOf("Opt"), c.owned.map { it.name })
     }
 
+    @Test fun aLineShowsTheCopyItWouldUse() {
+        val d = deck("d1", "Mohiam", DeckLine("Opt", 1, imageId = "list"))
+        val dear = card("Opt").copy(scryfallId = "dear", priceEur = 3.0)
+        val cheap = card("Opt").copy(scryfallId = "cheap", priceEur = 0.5)
+        assertEquals("cheap", cov(d, listOf(dear, cheap)).owned.single().image)
+        assertEquals("dear", cov(d, listOf(dear, cheap.copy(keepOut = true))).owned.single().image)
+        val boxed = cov(d.copy(location = "box"), listOf(cheap, dear.copy(location = "box"))).owned.single()
+        assertEquals("dear", boxed.image)
+    }
+
+    @Test fun copiesListsEveryOwnedCopyCheapestFirst() {
+        val dear = card("Opt").copy(priceEur = 3.0)
+        val kept = card("opt // Back").copy(priceEur = 0.5, keepOut = true)
+        val unpriced = card("Opt")
+        assertEquals(listOf(kept, dear, unpriced), copies("Opt", listOf(unpriced, dear, kept, card("Opt", gone = true), card(null), card("Ponder"))))
+    }
+
     @Test fun ownedLinesCarryTheirFinish() {
         val d = deck("d1", "M", DeckLine("Opt", 1), DeckLine("Sol Ring", 1), DeckLine("Bolt", 1), DeckLine("Ponder", 2), DeckLine("Brainstorm", 1),
             DeckLine("Gone Foil", 1))

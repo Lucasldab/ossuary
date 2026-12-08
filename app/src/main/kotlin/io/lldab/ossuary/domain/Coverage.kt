@@ -82,7 +82,7 @@ private fun wants(deck: Deck, basics: Boolean): Map<String, Want> {
 fun coverage(deck: Deck, decks: List<Deck>, cards: List<Card>, locationName: (String) -> String?): Coverage {
     // a kept-out copy is not owned for Decks, unless it already sits in this Deck's box
     val owned = cards.filter { it.goneAt == null && it.name != null && (!it.keepOut || (deck.location != null && it.location == deck.location)) }
-        .groupBy { nameKey(it.name!!) }
+        .sortedWith(compareBy<Card> { deck.location == null || it.location != deck.location }.then(cheapestFirst)).groupBy { nameKey(it.name!!) }
     val others = decks.filter { it.uuid != deck.uuid }.map { it.name to wants(it, it.basicLands) }
     val basics = if (deck.basicLands) 0 else wants(deck, basics = true).filterKeys { it in BASIC_LANDS }.values.sumOf { it.quantity }
     var have = basics
