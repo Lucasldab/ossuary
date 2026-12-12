@@ -66,14 +66,14 @@ class TradeDraftTest {
         // get 0.60 + 10 kr (0.89 €) − give 1.36 = 0.13
         assertEquals(0.13, t.differenceEur!!, 0.005)
         assertFalse(t.approx)
-        assertEquals("They give you: €0.13 · 1 kr", t.differenceText(rates))
+        assertEquals("You give them: €0.13 · 1 kr", t.differenceText(rates))
     }
 
     @Test fun anUnconfirmedCardMakesTheTotalApproximate() {
         val t = empty.withGive("c2").withGet(entry("e1", opt, status = Status.UNCONFIRMED)).totals(listOf(cheap), rates)
         assertTrue(t.give.cards.approx)
         assertTrue(t.get.cards.approx)
-        assertEquals("You give them: ≈€0.30 · 3 kr", t.differenceText(rates))
+        assertEquals("They give you: ≈€0.30 · 3 kr", t.differenceText(rates))
     }
 
     @Test fun aCompletedTradeIsApproximateWhileAGetCardIsUnconfirmed() {
@@ -89,7 +89,7 @@ class TradeDraftTest {
         val cash = empty.withGive("c1").withCash(Side.GET, 15)
         assertNull(cash.totals(listOf(owned), null).differenceEur)
         assertEquals("The difference needs ECB rates: sync with hearth", cash.totals(listOf(owned), null).differenceText(null))
-        assertEquals("You give them: €1.36", empty.withGive("c1").totals(listOf(owned), null).differenceText(null))
+        assertEquals("They give you: €1.36", empty.withGive("c1").totals(listOf(owned), null).differenceText(null))
     }
 
     @Test fun aGiveCardTheCollectionNoLongerHasCountsAsNothing() {
@@ -190,8 +190,8 @@ class TradeDraftTest {
     @Test fun aDifferenceUnderOneKronaIsExact() {
         val r = Rates("2026-12-07", 1.0865, 11.214)
         fun text(eur: Double, cash: Long) = empty.withGive("c1").withCash(Side.GET, cash).totals(listOf(owned.copy(priceEur = eur)), r).differenceText(r)
-        assertEquals("They give you: €0.04 · 0.46 kr", text(65.68, 737))   // 736.54 kr of Cards
-        assertEquals("You give them: €0.01 · 0.14 kr", text(0.28, 3))      // 3.14 kr: not a whole cent turned into kronor
-        assertEquals("You give them: €0.00 · 0.03 kr", text(0.27, 3))      // 3.03 kr: under a cent is still not even
+        assertEquals("You give them: €0.04 · 0.46 kr", text(65.68, 737))   // 736.54 kr of Cards
+        assertEquals("They give you: €0.01 · 0.14 kr", text(0.28, 3))      // 3.14 kr: not a whole cent turned into kronor
+        assertEquals("They give you: €0.00 · 0.03 kr", text(0.27, 3))      // 3.03 kr: under a cent is still not even
     }
 }

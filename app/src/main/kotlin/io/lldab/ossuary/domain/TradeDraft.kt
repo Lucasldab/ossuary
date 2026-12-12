@@ -31,12 +31,13 @@ data class SideTotal(val cards: Total, val cashSek: Long, val count: Int)
 
 /** Both sides, and the Get side minus the Give side in EUR, cash included (null: cash without ECB rates). */
 data class TradeTotals(val give: SideTotal, val get: SideTotal, val differenceEur: Double?, val approx: Boolean) {
-    /** "They give you: €0.13 · 1 kr", "You give them: …", or "Even" when nothing is left to show; ≈ while approximate. */
+    /** Who settles the gap: getting more than you give ([differenceEur] > 0) means "You give them: €0.13 · 1 kr",
+     *  giving more means "They give you: …"; "Even" when nothing is left to show; ≈ while approximate. */
     fun differenceText(rates: Rates?): String {
         val d = differenceEur ?: return "The difference needs ECB rates: sync with hearth"
         val prefix = if (approx) "≈" else ""
         if (abs(d) * maxOf(1.0, rates?.sek ?: 1.0) < 0.005) return prefix + "Even"
-        return (if (d > 0) "They give you: " else "You give them: ") + prefix + Money.exact(abs(d), rates)
+        return (if (d > 0) "You give them: " else "They give you: ") + prefix + Money.exact(abs(d), rates)
     }
 
     /** [differenceText] for a list row: the missing-rates message is shortened. */
