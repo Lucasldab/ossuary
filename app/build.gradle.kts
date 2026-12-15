@@ -16,8 +16,8 @@ android {
         applicationId = "io.lldab.ossuary"
         minSdk = 26
         targetSdk = 35
-        versionCode = 19
-        versionName = "0.11.1"
+        versionCode = 20
+        versionName = "0.12.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         resourceConfigurations += listOf("en")
         // No default address: each install enters its own hearth in Settings.
