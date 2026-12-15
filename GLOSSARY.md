@@ -46,8 +46,8 @@ the rest would cost.
 _Avoid_: completion, progress
 
 **Cost**:
-What was given to get a **Card**: money paid, its share of a **Lot**, or its share of a
-**Trade**; unknown unless recorded.
+What was given to get a **Card**: money paid (its share of the postage included), its share of a
+**Lot**, or its share of a **Trade**; unknown unless recorded.
 _Avoid_: purchase price, cost basis
 
 **Lot**:

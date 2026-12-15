@@ -88,6 +88,10 @@ private fun SideHeader(title: String, side: SideTotal, rates: io.lldab.ossuary.d
     }
 }
 
+/** What the Give side cost and the gain or loss at its Prices. */
+@Composable
+private fun CostLine(text: String) = Text(text, style = MaterialTheme.typography.labelSmall, color = OnSurfaceMuted)
+
 @Composable
 private fun CashField(sek: Long, enabled: Boolean, onChange: (Long) -> Unit) {
     var text by remember { mutableStateOf(if (sek == 0L) "" else sek.toString()) }
@@ -152,6 +156,7 @@ private fun OpenView(container: AppContainer, state: CollectionState, d: TradeDr
             }
         }
         item { SideHeader("Give side", totals.give, state.rates) }
+        sideCost(d.give.mapNotNull(state::card).map(::stake), state.rates)?.let { item { CostLine(it) } }
         val give = giveRows(d, state)
         if (view == ListView.GRID) {
             tileRows(give, { it.key }) { row, m ->
@@ -165,7 +170,9 @@ private fun OpenView(container: AppContainer, state: CollectionState, d: TradeDr
                 val price = givePrice(row)
                 val rowsView = view == ListView.ROWS
                 CardRow(
-                    title = giveTitle(row), meta = first?.let(::cardMeta).orEmpty(), eur = price.eur, sek = price.sek,
+                    // the Cost first: the end of the line is what a narrow screen cuts
+                    title = giveTitle(row), meta = listOfNotNull(costText(row.cards.map(::stake), state.rates),
+                        first?.let(::cardMeta)?.ifEmpty { null }).joinToString(" · "), eur = price.eur, sek = price.sek,
                     modifier = if (d.open) Modifier.clickable { giveTap(row) } else Modifier,
                     thumb = rowsView, imageUrl = if (rowsView) first?.let { container.cardImage(it, small = true) } else null,
                     finish = first?.finish,
@@ -251,7 +258,8 @@ private fun GivePicker(container: AppContainer, state: CollectionState, view: Li
                         val price = c.priceEur?.let { Money.parts(it, c.priceApprox, state.rates) } ?: Money.noPrice()
                         // a dialog is too narrow for tiles: grid shows rows here
                         val thumb = view != ListView.OFF
-                        CardRow("1× " + (c.name ?: "Unidentified Card"), cardMeta(c), price.eur, price.sek, Modifier.clickable { onPick(c.uuid) },
+                        CardRow("1× " + (c.name ?: "Unidentified Card"),
+                            listOfNotNull(costText(listOf(stake(c)), state.rates), cardMeta(c).ifEmpty { null }).joinToString(" · "), price.eur, price.sek, Modifier.clickable { onPick(c.uuid) },
                             thumb = thumb, imageUrl = if (thumb) container.cardImage(c, small = true) else null, finish = c.finish)
                     }
                 }
@@ -284,6 +292,7 @@ private fun CompletedView(container: AppContainer, state: CollectionState, t: Co
         t.note?.let { item { Text(it, style = MaterialTheme.typography.bodySmall) } }
         for ((side, title) in listOf(Side.GIVE to "Give side", Side.GET to "Get side")) {
             item { SideHeader(title, if (side == Side.GIVE) totals.give else totals.get, state.rates) }
+            if (side == Side.GIVE) sideCost(stakes(t, state::card), state.rates, now = "")?.let { item { CostLine(it) } }
             val cards = t.side(side)
             fun title(card: io.lldab.ossuary.domain.Card?) = card?.let { "1× " + (it.name ?: "Unidentified Card") } ?: "A Card no longer in the Collection"
             fun price(tc: io.lldab.ossuary.domain.TradeCard) = tc.valueEur?.let { Money.parts(it, tc.valueApprox, state.rates) } ?: Money.noPrice()

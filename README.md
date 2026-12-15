@@ -92,6 +92,11 @@ on the Get side. Sharing a message with the list's link to Ossuary does the same
 gone, in a Deck or on another Trade are left out and named. The code is read on the phone (ZXing)
 and works offline.
 
+The Give side also says what its Cards cost you: each line reads `cost 14 kr, −11 kr`, and the line under
+the title adds them up (Cards without a Cost or a Price are counted apart). Tapping a line shows what to
+sell it for: today's Price, never raised to the Cost, and what you gain or lose at it. These amounts are
+only in the app; the public page never shows them.
+
 ## Build
 
     ./gradlew :app:testDebugUnitTest :app:assembleRelease

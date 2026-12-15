@@ -36,6 +36,7 @@ import io.lldab.ossuary.ui.LocalNotifier
 import io.lldab.ossuary.ui.OneLine
 import io.lldab.ossuary.ui.Stepper
 import io.lldab.ossuary.ui.picker.PrintingPicker
+import io.lldab.ossuary.ui.theme.Bone
 import io.lldab.ossuary.ui.theme.OnSurfaceMuted
 import kotlinx.coroutines.launch
 
@@ -63,6 +64,9 @@ fun GiveSheet(
             MarkedTitle(first.name ?: "Unidentified Card", first.finish, style = MaterialTheme.typography.titleMedium,
                 rest = cardMeta(first).takeIf { it.isNotEmpty() }?.let { " · $it" }.orEmpty())
             Amount(Money.totalText(Money.total(line.cards), state.rates))
+            val (ask, paid) = sellLines(line.cards, state.rates)
+            Text(ask, style = MaterialTheme.typography.titleSmall, color = Bone)
+            Text(paid, style = MaterialTheme.typography.labelSmall, color = OnSurfaceMuted)
             Text("from ${locationNames(line.cards, state)}", style = MaterialTheme.typography.labelSmall, color = OnSurfaceMuted)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Stepper(line.cards.size, minusEnabled = line.cards.size > 1, plusEnabled = next != null,
